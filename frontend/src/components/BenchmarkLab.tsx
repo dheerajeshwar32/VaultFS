@@ -1,18 +1,5 @@
 import React, { useState } from "react";
-import {
-  BarChart2,
-  Play,
-  RotateCcw,
-  Sparkles,
-  Zap,
-  CheckCircle2,
-  XCircle,
-  Clock,
-  Layers,
-  ArrowRightLeft,
-  Shield,
-  BookOpen,
-} from "lucide-react";
+import { BarChart2, Play, BookOpen, Cpu } from "lucide-react";
 import {
   ResponsiveContainer,
   BarChart,
@@ -38,13 +25,12 @@ export const BenchmarkLab: React.FC = () => {
       const res = await api.runBenchmark();
       setData(res);
     } catch (err: any) {
-      setError(err.message || "Failed to execute benchmark");
+      setError(err.message || "Failed to execute benchmark.");
     } finally {
       setIsRunning(false);
     }
   };
 
-  // Prepare chart dataset
   const chartData = data
     ? [
         {
@@ -70,240 +56,274 @@ export const BenchmarkLab: React.FC = () => {
 
   return (
     <div className="space-y-6 animate-fade-in">
-      {/* Hero Header */}
-      <div className="bg-[#0F131D]/90 backdrop-blur-xl border border-white/[0.07] rounded-2xl shadow-[0_8px_32px_rgba(0,0,0,0.45)] p-6 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-2 mb-1">
-            <BarChart2 className="w-5 h-5 text-violet-400" />
-            <h1 className="text-xl font-extrabold text-white tracking-tight">
-              3-Way Disk Allocation Benchmark Lab
+      {/* Hero Header Card */}
+      <section className="bg-white border border-black/[0.07] rounded-[20px] shadow-apple-card p-6 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+        <div className="space-y-1">
+          <div className="flex items-center gap-2.5">
+            <div className="w-8 h-8 rounded-xl bg-blue-50 border border-blue-200/80 flex items-center justify-center">
+              <BarChart2 className="w-4 h-4 text-[#0071E3]" aria-hidden="true" />
+            </div>
+            <h1 className="text-[19px] font-semibold text-[#1D1D1F] tracking-tight">
+              3-Way Allocation Benchmark Lab
             </h1>
           </div>
-          <p className="text-xs text-slate-400 max-w-2xl">
-            Executes an identical 25-step synthetic file workload across 3 isolated temporary binary
-            disk images to mathematically evaluate and demonstrate operating system allocation trade-offs.
+          <p className="text-[13px] text-[#515154] max-w-2xl leading-relaxed">
+            Runs an identical 25-step synthetic workload across three isolated binary disk images
+            to empirically measure fragmentation, head seek travel, and allocation reliability.
           </p>
         </div>
 
         <button
+          type="button"
           onClick={handleRunBenchmark}
           disabled={isRunning}
-          className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-violet-600 to-fuchsia-600 hover:from-violet-500 hover:to-fuchsia-500 text-white font-bold text-xs shadow-lg shadow-violet-600/30 transition-all hover:scale-105 active:scale-95 disabled:opacity-50 shrink-0"
+          className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#0071E3] hover:bg-[#0077ED] active:scale-[0.98] text-white font-medium text-[13px] shadow-sm transition-all disabled:opacity-50 shrink-0"
         >
-          <Play className={`w-4 h-4 ${isRunning ? "animate-spin" : ""}`} />
-          <span>{isRunning ? "Running 25 Workload Operations..." : "Run Comparative Benchmark"}</span>
+          <Play className={`w-4 h-4 ${isRunning ? "animate-spin" : ""}`} aria-hidden="true" />
+          <span>{isRunning ? "Running 25 Operations..." : "Run Comparative Benchmark"}</span>
         </button>
-      </div>
+      </section>
 
       {error && (
-        <div className="p-4 rounded-xl bg-rose-500/15 border border-rose-500/40 text-rose-300 text-xs">
+        <div
+          role="alert"
+          className="p-4 rounded-2xl bg-rose-50 border border-rose-200 text-rose-800 text-[13px]"
+        >
           {error}
         </div>
       )}
 
-      {/* 3 Strategy Architecture Cards */}
+      {/* 3 Strategy Comparison Cards */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-        {/* CONTIGUOUS CARD */}
-        <div className="bg-[#0F131D]/90 backdrop-blur-xl border border-emerald-500/30 rounded-2xl p-5 flex flex-col justify-between shadow-lg shadow-emerald-500/5">
+        {/* CONTIGUOUS */}
+        <article className="bg-white border border-black/[0.07] rounded-[20px] shadow-apple-card p-5 flex flex-col justify-between">
           <div>
-            <div className="flex items-center justify-between mb-3">
-              <span className="text-sm font-bold text-emerald-400">Contiguous Allocation</span>
-              <span className="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
+            <div className="flex items-center justify-between mb-2.5">
+              <h2 className="text-[15px] font-semibold text-[#1D1D1F] tracking-tight">
+                Contiguous Allocation
+              </h2>
+              <span className="px-2.5 py-0.5 rounded-full text-[10.5px] font-mono font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
                 METHOD 0
               </span>
             </div>
-            <p className="text-xs text-slate-400 mb-4">
-              Allocates single consecutive runs of 512B blocks using First-Fit / Best-Fit algorithms.
+            <p className="text-[12.5px] text-[#515154] mb-4 leading-relaxed">
+              Assigns single consecutive runs of 512 B blocks using First-Fit and Best-Fit placement.
             </p>
 
-            <div className="space-y-2.5 text-xs font-mono">
-              <div className="flex items-center justify-between bg-[#161B28] p-2.5 rounded-xl border border-white/[0.04]">
-                <span className="text-slate-400">Random Access:</span>
-                <span className="text-emerald-300 font-bold">O(1) Direct Offset</span>
+            <div className="space-y-2 text-[12px] font-mono tabular-nums">
+              <div className="flex items-center justify-between bg-[#F7F7FA] px-3 py-2.5 rounded-xl border border-black/[0.04]">
+                <span className="text-[#515154] font-sans">Random Access</span>
+                <span className="text-emerald-700 font-semibold">O(1) Direct Offset</span>
               </div>
-              <div className="flex items-center justify-between bg-[#161B28] p-2.5 rounded-xl border border-white/[0.04]">
-                <span className="text-slate-400">Execution Time:</span>
-                <span className="text-white font-bold">
+              <div className="flex items-center justify-between bg-[#F7F7FA] px-3 py-2.5 rounded-xl border border-black/[0.04]">
+                <span className="text-[#515154] font-sans">Execution Time</span>
+                <span className="text-[#1D1D1F] font-semibold">
                   {data ? `${data.contiguous.exec_time_ms} ms` : "—"}
                 </span>
               </div>
-              <div className="flex items-center justify-between bg-[#161B28] p-2.5 rounded-xl border border-white/[0.04]">
-                <span className="text-slate-400">External Frag %:</span>
-                <span className="text-amber-400 font-bold">
+              <div className="flex items-center justify-between bg-[#F7F7FA] px-3 py-2.5 rounded-xl border border-black/[0.04]">
+                <span className="text-[#515154] font-sans">External Frag</span>
+                <span className="text-amber-700 font-semibold">
                   {data ? `${data.contiguous.external_frag_pct}%` : "—"}
                 </span>
               </div>
-              <div className="flex items-center justify-between bg-[#161B28] p-2.5 rounded-xl border border-white/[0.04]">
-                <span className="text-slate-400">Failed Writes:</span>
-                <span className="text-rose-400 font-bold">
+              <div className="flex items-center justify-between bg-[#F7F7FA] px-3 py-2.5 rounded-xl border border-black/[0.04]">
+                <span className="text-[#515154] font-sans">Failed Writes</span>
+                <span className="text-rose-700 font-semibold">
                   {data ? `${data.contiguous.failed_allocations} (Frag Error)` : "—"}
                 </span>
               </div>
             </div>
           </div>
-          <div className="mt-4 pt-3 border-t border-white/[0.06] text-[11px] text-slate-400">
-            <span className="text-emerald-400 font-semibold">Pro:</span> Zero pointer overhead.{" "}
-            <span className="text-rose-400 font-semibold">Con:</span> Severe external fragmentation.
-          </div>
-        </div>
 
-        {/* LINKED CARD */}
-        <div className="bg-[#0F131D]/90 backdrop-blur-xl border border-violet-500/30 rounded-2xl p-5 flex flex-col justify-between shadow-lg shadow-violet-500/5">
+          <div className="mt-4 pt-3 border-t border-black/[0.06] text-[11.5px] text-[#515154]">
+            <strong className="text-emerald-700">Pro:</strong> Zero pointer overhead.{" "}
+            <strong className="text-rose-700">Con:</strong> External fragmentation blocks writes.
+          </div>
+        </article>
+
+        {/* LINKED */}
+        <article className="bg-white border border-black/[0.07] rounded-[20px] shadow-apple-card p-5 flex flex-col justify-between">
           <div>
-            <div className="flex items-center justify-between mb-3">
-              <span className="text-sm font-bold text-violet-400">Linked Allocation</span>
-              <span className="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-violet-500/20 text-violet-300 border border-violet-500/30">
+            <div className="flex items-center justify-between mb-2.5">
+              <h2 className="text-[15px] font-semibold text-[#1D1D1F] tracking-tight">
+                Linked Allocation
+              </h2>
+              <span className="px-2.5 py-0.5 rounded-full text-[10.5px] font-mono font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200">
                 METHOD 1
               </span>
             </div>
-            <p className="text-xs text-slate-400 mb-4">
-              Scatters 508B data chunks with 4B pointers (&lt;i&gt;) packed in sector tails.
+            <p className="text-[12.5px] text-[#515154] mb-4 leading-relaxed">
+              Scatters 508 B payload segments with 4 B next-sector pointers (&lt;i&gt;) in sector tails.
             </p>
 
-            <div className="space-y-2.5 text-xs font-mono">
-              <div className="flex items-center justify-between bg-[#161B28] p-2.5 rounded-xl border border-white/[0.04]">
-                <span className="text-slate-400">Random Access:</span>
-                <span className="text-rose-400 font-bold">O(N) Sequential Crawl</span>
+            <div className="space-y-2 text-[12px] font-mono tabular-nums">
+              <div className="flex items-center justify-between bg-[#F7F7FA] px-3 py-2.5 rounded-xl border border-black/[0.04]">
+                <span className="text-[#515154] font-sans">Random Access</span>
+                <span className="text-rose-700 font-semibold">O(N) Pointer Crawl</span>
               </div>
-              <div className="flex items-center justify-between bg-[#161B28] p-2.5 rounded-xl border border-white/[0.04]">
-                <span className="text-slate-400">Execution Time:</span>
-                <span className="text-white font-bold">
+              <div className="flex items-center justify-between bg-[#F7F7FA] px-3 py-2.5 rounded-xl border border-black/[0.04]">
+                <span className="text-[#515154] font-sans">Execution Time</span>
+                <span className="text-[#1D1D1F] font-semibold">
                   {data ? `${data.linked.exec_time_ms} ms` : "—"}
                 </span>
               </div>
-              <div className="flex items-center justify-between bg-[#161B28] p-2.5 rounded-xl border border-white/[0.04]">
-                <span className="text-slate-400">External Frag %:</span>
-                <span className="text-emerald-400 font-bold">0.0% (Zero)</span>
+              <div className="flex items-center justify-between bg-[#F7F7FA] px-3 py-2.5 rounded-xl border border-black/[0.04]">
+                <span className="text-[#515154] font-sans">External Frag</span>
+                <span className="text-emerald-700 font-semibold">0.0% (Zero)</span>
               </div>
-              <div className="flex items-center justify-between bg-[#161B28] p-2.5 rounded-xl border border-white/[0.04]">
-                <span className="text-slate-400">Avg Seek Dist:</span>
-                <span className="text-amber-400 font-bold">
+              <div className="flex items-center justify-between bg-[#F7F7FA] px-3 py-2.5 rounded-xl border border-black/[0.04]">
+                <span className="text-[#515154] font-sans">Avg Seek Dist</span>
+                <span className="text-indigo-700 font-semibold">
                   {data ? `${data.linked.avg_seek_distance} blocks` : "—"}
                 </span>
               </div>
             </div>
           </div>
-          <div className="mt-4 pt-3 border-t border-white/[0.06] text-[11px] text-slate-400">
-            <span className="text-emerald-400 font-semibold">Pro:</span> No external fragmentation.{" "}
-            <span className="text-rose-400 font-semibold">Con:</span> Pointer seek bottleneck.
-          </div>
-        </div>
 
-        {/* INDEXED CARD */}
-        <div className="bg-[#0F131D]/90 backdrop-blur-xl border border-cyan-500/30 rounded-2xl p-5 flex flex-col justify-between shadow-lg shadow-cyan-500/5">
+          <div className="mt-4 pt-3 border-t border-black/[0.06] text-[11.5px] text-[#515154]">
+            <strong className="text-emerald-700">Pro:</strong> Zero external fragmentation.{" "}
+            <strong className="text-rose-700">Con:</strong> High sequential seek jumps.
+          </div>
+        </article>
+
+        {/* INDEXED */}
+        <article className="bg-white border border-black/[0.07] rounded-[20px] shadow-apple-card p-5 flex flex-col justify-between">
           <div>
-            <div className="flex items-center justify-between mb-3">
-              <span className="text-sm font-bold text-cyan-400">Indexed Allocation</span>
-              <span className="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-cyan-500/20 text-cyan-300 border border-cyan-500/30">
+            <div className="flex items-center justify-between mb-2.5">
+              <h2 className="text-[15px] font-semibold text-[#1D1D1F] tracking-tight">
+                Indexed Allocation
+              </h2>
+              <span className="px-2.5 py-0.5 rounded-full text-[10.5px] font-mono font-semibold bg-sky-50 text-sky-700 border border-sky-200">
                 METHOD 2
               </span>
             </div>
-            <p className="text-xs text-slate-400 mb-4">
-              Dedicated index block holding an array of 256 16-bit block pointers (&lt;256h&gt;).
+            <p className="text-[12.5px] text-[#515154] mb-4 leading-relaxed">
+              Allocates a dedicated index sector storing up to 256 signed 16-bit pointers (&lt;256h&gt;).
             </p>
 
-            <div className="space-y-2.5 text-xs font-mono">
-              <div className="flex items-center justify-between bg-[#161B28] p-2.5 rounded-xl border border-white/[0.04]">
-                <span className="text-slate-400">Random Access:</span>
-                <span className="text-cyan-300 font-bold">O(1) Direct Index</span>
+            <div className="space-y-2 text-[12px] font-mono tabular-nums">
+              <div className="flex items-center justify-between bg-[#F7F7FA] px-3 py-2.5 rounded-xl border border-black/[0.04]">
+                <span className="text-[#515154] font-sans">Random Access</span>
+                <span className="text-sky-700 font-semibold">O(1) Direct Index</span>
               </div>
-              <div className="flex items-center justify-between bg-[#161B28] p-2.5 rounded-xl border border-white/[0.04]">
-                <span className="text-slate-400">Execution Time:</span>
-                <span className="text-white font-bold">
+              <div className="flex items-center justify-between bg-[#F7F7FA] px-3 py-2.5 rounded-xl border border-black/[0.04]">
+                <span className="text-[#515154] font-sans">Execution Time</span>
+                <span className="text-[#1D1D1F] font-semibold">
                   {data ? `${data.indexed.exec_time_ms} ms` : "—"}
                 </span>
               </div>
-              <div className="flex items-center justify-between bg-[#161B28] p-2.5 rounded-xl border border-white/[0.04]">
-                <span className="text-slate-400">External Frag %:</span>
-                <span className="text-emerald-400 font-bold">0.0% (Zero)</span>
+              <div className="flex items-center justify-between bg-[#F7F7FA] px-3 py-2.5 rounded-xl border border-black/[0.04]">
+                <span className="text-[#515154] font-sans">External Frag</span>
+                <span className="text-emerald-700 font-semibold">0.0% (Zero)</span>
               </div>
-              <div className="flex items-center justify-between bg-[#161B28] p-2.5 rounded-xl border border-white/[0.04]">
-                <span className="text-slate-400">Overhead:</span>
-                <span className="text-fuchsia-300 font-bold">1 Index Block (512B)</span>
+              <div className="flex items-center justify-between bg-[#F7F7FA] px-3 py-2.5 rounded-xl border border-black/[0.04]">
+                <span className="text-[#515154] font-sans">Metadata Cost</span>
+                <span className="text-purple-700 font-semibold">1 Index Block (512 B)</span>
               </div>
             </div>
           </div>
-          <div className="mt-4 pt-3 border-t border-white/[0.06] text-[11px] text-slate-400">
-            <span className="text-emerald-400 font-semibold">Pro:</span> Ideal balance. Modern OS standard.{" "}
-            <span className="text-amber-400 font-semibold">Con:</span> 1-block index overhead.
+
+          <div className="mt-4 pt-3 border-t border-black/[0.06] text-[11.5px] text-[#515154]">
+            <strong className="text-emerald-700">Pro:</strong> Balanced O(1) random access.{" "}
+            <strong className="text-amber-700">Con:</strong> 1-block metadata overhead.
           </div>
-        </div>
+        </article>
       </div>
 
-      {/* Recharts Visualization */}
+      {/* Empirical Comparison BarChart */}
       {data && (
-        <div className="bg-[#0F131D]/90 backdrop-blur-xl border border-white/[0.07] rounded-2xl p-6 shadow-[0_8px_32px_rgba(0,0,0,0.45)]">
-          <div className="flex items-center justify-between mb-4 pb-3 border-b border-white/[0.06]">
-            <h3 className="text-sm font-bold text-slate-200 uppercase tracking-wide">
-              Empirical Comparison Chart (25-Step Controlled Workload)
-            </h3>
-            <span className="text-xs text-slate-400 font-mono">Lower is better</span>
+        <section className="bg-white border border-black/[0.07] rounded-[20px] p-6 shadow-apple-card">
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-4 pb-3 border-b border-black/[0.06]">
+            <div className="flex items-center gap-2">
+              <Cpu className="w-4 h-4 text-[#0071E3]" aria-hidden="true" />
+              <h2 className="text-[14px] font-semibold text-[#1D1D1F] tracking-tight">
+                Empirical Comparison (25-Step Workload)
+              </h2>
+            </div>
+            <span className="text-[11.5px] text-[#6E6E73] font-medium">Lower values indicate higher efficiency</span>
           </div>
+
           <div className="h-72 w-full">
             <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={chartData} margin={{ top: 20, right: 30, left: 10, bottom: 5 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#ffffff10" />
-                <XAxis dataKey="metric" stroke="#94a3b8" fontSize={12} />
-                <YAxis stroke="#94a3b8" fontSize={12} />
+              <BarChart data={chartData} margin={{ top: 16, right: 24, left: 8, bottom: 5 }}>
+                <CartesianGrid strokeDasharray="3 3" stroke="#E5E5EA" vertical={false} />
+                <XAxis dataKey="metric" stroke="#6E6E73" fontSize={12} tickLine={false} />
+                <YAxis stroke="#6E6E73" fontSize={12} tickLine={false} axisLine={false} />
                 <Tooltip
+                  cursor={{ fill: "rgba(0, 0, 0, 0.03)" }}
                   contentStyle={{
-                    backgroundColor: "#0F131D",
-                    borderColor: "#ffffff20",
+                    backgroundColor: "rgba(255, 255, 255, 0.96)",
+                    borderColor: "rgba(0, 0, 0, 0.09)",
                     borderRadius: "12px",
-                    color: "#fff",
+                    boxShadow: "0 10px 28px rgba(0, 0, 0, 0.08)",
+                    color: "#1D1D1F",
                     fontSize: "12px",
                   }}
                 />
-                <Legend />
-                <Bar dataKey="Contiguous" fill="#10b981" radius={[4, 4, 0, 0]} />
-                <Bar dataKey="Linked" fill="#8b5cf6" radius={[4, 4, 0, 0]} />
-                <Bar dataKey="Indexed" fill="#06b6d4" radius={[4, 4, 0, 0]} />
+                <Legend wrapperStyle={{ fontSize: "12px", paddingTop: "8px" }} />
+                <Bar dataKey="Contiguous" fill="#10B981" radius={[6, 6, 0, 0]} />
+                <Bar dataKey="Linked" fill="#5856D6" radius={[6, 6, 0, 0]} />
+                <Bar dataKey="Indexed" fill="#0284C7" radius={[6, 6, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>
           </div>
-        </div>
+        </section>
       )}
 
-      {/* Comparative Strategy Analysis Card */}
-      <div className="bg-[#0F131D]/90 backdrop-blur-xl border border-white/[0.07] rounded-2xl p-6 shadow-[0_8px_32px_rgba(0,0,0,0.45)]">
-        <div className="flex items-center gap-2 mb-3 pb-3 border-b border-white/[0.06]">
-          <BookOpen className="w-5 h-5 text-cyan-400" />
-          <h3 className="text-sm font-bold text-slate-200 uppercase tracking-wide">
-            Storage Strategy Trade-Off Analysis & Performance Verdict
-          </h3>
+      {/* Strategy Trade-Off Verdict */}
+      <section className="bg-white border border-black/[0.07] rounded-[20px] p-6 shadow-apple-card">
+        <div className="flex items-center gap-2.5 mb-4 pb-3 border-b border-black/[0.06]">
+          <BookOpen className="w-4 h-4 text-[#0071E3]" aria-hidden="true" />
+          <h2 className="text-[14px] font-semibold text-[#1D1D1F] tracking-tight">
+            Storage Strategy Trade-Off Analysis
+          </h2>
         </div>
 
-        <div className="prose prose-invert max-w-none text-xs text-slate-300 leading-relaxed space-y-3">
-          <p>
-            <strong className="text-emerald-400">1. Why did Contiguous Allocation fail on fragmented writes?</strong>
-            <br />
-            Even though the disk image had plenty of total free blocks, those blocks were split into
-            non-adjacent isolated holes. Contiguous allocation requires all $N$ blocks to be strictly
-            sequential. When the largest free extent fell below $N$, VaultFS raised an explicit{" "}
-            <code className="text-amber-300 bg-black/40 px-1 py-0.5 rounded">ExternalFragmentationError</code>,
-            mirroring real OS disk driver behavior.
-          </p>
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-[12.5px] text-[#515154] leading-relaxed">
+          <div className="bg-[#F7F7FA] p-4 rounded-2xl border border-black/[0.05]">
+            <h3 className="font-semibold text-emerald-800 mb-1.5">
+              1. Why Contiguous Fails Under Aging
+            </h3>
+            <p>
+              Even when total free sectors suffice, intermediate deletions split free space into
+              isolated holes. Requiring <code className="font-mono text-[#1D1D1F]">N</code>{" "}
+              strictly adjacent sectors causes an explicit{" "}
+              <code className="font-mono bg-white px-1.5 py-0.5 rounded border border-black/[0.08] text-amber-700 text-[11px]">
+                ExternalFragmentationError
+              </code>{" "}
+              when the largest free run falls below <code className="font-mono text-[#1D1D1F]">N</code>.
+            </p>
+          </div>
 
-          <p>
-            <strong className="text-violet-400">2. Why did Linked Allocation have high Head Seek Distance?</strong>
-            <br />
-            Linked allocation successfully claimed scattered blocks across holes, eliminating external
-            fragmentation. However, reading block $k$ required traversing through block pointers at offset 508
-            across scattered cylinder tracks, causing high head travel distance and $O(N)$ random access penalties.
-          </p>
+          <div className="bg-[#F7F7FA] p-4 rounded-2xl border border-black/[0.05]">
+            <h3 className="font-semibold text-indigo-800 mb-1.5">
+              2. Linked Seek Latency Penalty
+            </h3>
+            <p>
+              Linked allocation eliminates external fragmentation by harvesting non-adjacent sectors.
+              However, random access to block <code className="font-mono text-[#1D1D1F]">k</code>{" "}
+              forces <code className="font-mono text-[#1D1D1F]">O(N)</code> sequential pointer
+              hops across offset 508, elevating head seek travel distance.
+            </p>
+          </div>
 
-          <p>
-            <strong className="text-cyan-400">3. Why is Indexed Allocation the foundation of modern file systems?</strong>
-            <br />
-            Indexed allocation brings the best of both worlds: by allocating a dedicated index block packing an array
-            of pointers (<code className="text-cyan-300 bg-black/40 px-1 py-0.5 rounded">&lt;256h&gt;</code>), it
-            allows arbitrary scattered block placement (0% external fragmentation) while retaining $O(1)$ direct
-            random block addressing. This architecture serves as the foundation for ext4 (extents/index tree) and
-            NTFS ($MFT).
-          </p>
+          <div className="bg-[#F7F7FA] p-4 rounded-2xl border border-black/[0.05]">
+            <h3 className="font-semibold text-sky-800 mb-1.5">
+              3. Indexed Architecture Balance
+            </h3>
+            <p>
+              By packing an ordered table of block pointers (
+              <code className="font-mono bg-white px-1.5 py-0.5 rounded border border-black/[0.08] text-sky-700 text-[11px]">
+                &lt;256h&gt;
+              </code>
+              ) inside a dedicated index sector, indexed allocation achieves 0% external
+              fragmentation alongside <code className="font-mono text-[#1D1D1F]">O(1)</code>{" "}
+              direct addressing—mirroring ext4 and NTFS (<code className="font-mono">$MFT</code>).
+            </p>
+          </div>
         </div>
-      </div>
+      </section>
     </div>
   );
 };
-

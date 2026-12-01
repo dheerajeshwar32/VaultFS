@@ -1,17 +1,5 @@
 import React, { useState, useRef, useEffect } from "react";
-import {
-  Terminal as TerminalIcon,
-  ChevronUp,
-  ChevronDown,
-  X,
-  Play,
-  RotateCcw,
-  Sparkles,
-  Bug,
-  ShieldCheck,
-  HelpCircle,
-  Folder,
-} from "lucide-react";
+import { Terminal as TerminalIcon, ChevronUp, ChevronDown } from "lucide-react";
 import { SystemStateResponse } from "../types/vfs";
 import { api } from "../api/client";
 
@@ -40,7 +28,7 @@ export const WebTerminal: React.FC<WebTerminalProps> = ({
   const [logs, setLogs] = useState<LogEntry[]>([
     {
       type: "info",
-      text: "VaultFS Kernel Shell v1.0 [Little-Endian Binary Engine]. Type 'help' or click quick pills above.",
+      text: "VaultFS Kernel Console v1.0 (Little-Endian Binary Driver). Type 'help' or run a quick command above.",
     },
   ]);
 
@@ -58,11 +46,14 @@ export const WebTerminal: React.FC<WebTerminalProps> = ({
     setLogs((prev) => [...prev, { type, text }]);
   };
 
-  const executeCommand = async (cmdStr: string) => {
+  const executeCommand = async (cmdStr: string, ensureOpen = false) => {
     const trimmed = cmdStr.trim();
     if (!trimmed) return;
+    if (ensureOpen && !isOpen) {
+      setIsOpen(true);
+    }
 
-    addLog("input", `$ ${trimmed}`);
+    addLog("input", `vaultfs> ${trimmed}`);
     setHistory((prev) => [...prev, trimmed]);
     setHistoryIdx(-1);
 
@@ -75,20 +66,20 @@ export const WebTerminal: React.FC<WebTerminalProps> = ({
         case "help":
           addLog(
             "info",
-            "Available commands:\n" +
-              "  ls                          List files and directories in current volume\n" +
-              "  cat <name>                  Display file payload content\n" +
-              "  stat <name>                 Show Inode metadata and sector block chain\n" +
-              "  touch <name> <bytes> [type] Create file. Type: contig (0), linked (1), indexed (2)\n" +
-              "  mkdir <name>                Create a directory\n" +
-              "  rm <name>                   Delete file or empty directory\n" +
-              "  df                          Display disk space usage and fragmentation\n" +
-              "  age                         Simulate realistic disk aging and fragmentation\n" +
-              "  defrag                      Compact blocks sequentially\n" +
-              "  corrupt                     Inject realistic bitmap and superblock errors\n" +
-              "  fsck                        Run consistency check and repair anomalies\n" +
-              "  format                      Reformat disk.img cleanly\n" +
-              "  clear                       Clear terminal output"
+            "Supported Commands:\n" +
+              "  ls                          List active inodes and block chains\n" +
+              "  cat <name>                  Decode and print file payload\n" +
+              "  stat <name>                 Inspect inode metadata and seek metrics\n" +
+              "  touch <name> <bytes> [type] Write file (type: contig | linked | indexed)\n" +
+              "  mkdir <name>                Create a subdirectory inode\n" +
+              "  rm <name>                   Delete file and free sectors in bitmap\n" +
+              "  df                          Show disk capacity and fragmentation telemetry\n" +
+              "  age                         Run realistic write/delete aging workload\n" +
+              "  defrag                      Compact allocated sectors starting at Block 10\n" +
+              "  corrupt                     Inject bitmap leak and superblock mismatch\n" +
+              "  fsck                        Verify against inode ground truth and repair\n" +
+              "  format                      Zero and reformat disk.img\n" +
+              "  clear                       Clear console history"
           );
           break;
 
@@ -119,7 +110,7 @@ export const WebTerminal: React.FC<WebTerminalProps> = ({
           }
           const target = state?.inodes.find((i) => i.name === args[0]);
           if (!target) {
-            addLog("error", `File '${args[0]}' not found`);
+            addLog("error", `File '${args[0]}' not found.`);
           } else {
             addLog(
               "output",
@@ -128,10 +119,10 @@ export const WebTerminal: React.FC<WebTerminalProps> = ({
                 `Type: ${target.file_type === 1 ? "DIRECTORY" : "FILE"}\n` +
                 `Allocation: ${target.alloc_label} (${target.alloc_method})\n` +
                 `Logical Size: ${target.size_bytes} Bytes\n` +
-                `Physical Blocks Consumed: ${target.block_count}\n` +
-                `Block Chain: [${target.blocks_chain.join(" -> ")}]\n` +
+                `Physical Blocks: ${target.block_count}\n` +
+                `Sector Chain: [${target.blocks_chain.join(" -> ")}]\n` +
                 `Internal Waste: ${target.internal_waste_bytes} Bytes\n` +
-                `Head Seek Travel: ${target.seek_distance} Blocks`
+                `Seek Travel: ${target.seek_distance} Blocks`
             );
           }
           break;
@@ -144,7 +135,7 @@ export const WebTerminal: React.FC<WebTerminalProps> = ({
           }
           const target = state?.inodes.find((i) => i.name === args[0]);
           if (!target) {
-            addLog("error", `File '${args[0]}' not found`);
+            addLog("error", `File '${args[0]}' not found.`);
           } else {
             const detail = await api.getFile(target.inode_id);
             addLog("output", detail.content || "// (Empty file)");
@@ -194,10 +185,10 @@ export const WebTerminal: React.FC<WebTerminalProps> = ({
           }
           const target = state?.inodes.find((i) => i.name === args[0]);
           if (!target) {
-            addLog("error", `File '${args[0]}' not found`);
+            addLog("error", `File '${args[0]}' not found.`);
           } else {
             await api.deleteFile(target.inode_id);
-            addLog("output", `Deleted '${args[0]}' (Inode #${target.inode_id}). Blocks reclaimed.`);
+            addLog("output", `Deleted '${args[0]}' (Inode #${target.inode_id}). Sectors freed.`);
             onRefresh();
           }
           break;
@@ -208,20 +199,20 @@ export const WebTerminal: React.FC<WebTerminalProps> = ({
           const sb = state?.superblock;
           addLog(
             "output",
-            `Disk Filesystem Summary (disk.img):\n` +
-              `Total Blocks: ${sb?.total_blocks} (128 KB)\n` +
-              `Used Blocks: ${m?.used_blocks} (${(m?.used_blocks || 0) * 512} B)\n` +
-              `Free Blocks: ${sb?.free_blocks}\n` +
+            `Disk Summary (disk.img):\n` +
+              `Total Sectors: ${sb?.total_blocks} (128 KB)\n` +
+              `Used Sectors: ${m?.used_blocks} (${(m?.used_blocks || 0) * 512} B)\n` +
+              `Free Sectors: ${sb?.free_blocks}\n` +
               `External Fragmentation: ${m?.external_frag_percent}%\n` +
               `Free Extents: ${m?.free_extents_count} (Largest extent: ${m?.largest_free_extent} blocks)\n` +
-              `Slack Space (Internal Waste): ${m?.internal_frag_bytes} Bytes\n` +
-              `Health: ${m?.health_status}`
+              `Internal Slack Waste: ${m?.internal_frag_bytes} Bytes\n` +
+              `Volume Health: ${m?.health_status}`
           );
           break;
         }
 
         case "age": {
-          addLog("info", "Executing disk aging simulation workload...");
+          addLog("info", "Executing synthetic aging workload...");
           const res = await api.simulateAging();
           addLog("output", res.log.join("\n"));
           onRefresh();
@@ -229,12 +220,12 @@ export const WebTerminal: React.FC<WebTerminalProps> = ({
         }
 
         case "defrag": {
-          addLog("info", "Executing sequential disk defragmentation...");
+          addLog("info", "Compacting sectors sequentially...");
           const res = await api.defrag();
           addLog(
             "output",
-            `Defrag complete! Compacted ${res.moves.length} files.\n` +
-              `Seek Distance: ${res.before.avg_seek_distance} -> ${res.after.avg_seek_distance}\n` +
+            `Compacted ${res.moves.length} files.\n` +
+              `Avg Seek: ${res.before.avg_seek_distance} -> ${res.after.avg_seek_distance} blks\n` +
               `External Frag: ${res.before.external_frag_percent}% -> ${res.after.external_frag_percent}%`
           );
           if (onOpenDefragModal) onOpenDefragModal(res);
@@ -243,23 +234,26 @@ export const WebTerminal: React.FC<WebTerminalProps> = ({
         }
 
         case "corrupt": {
-          addLog("info", "Injecting deliberate bitmap leaks and superblock drift...");
+          addLog("info", "Injecting bitmap leaks and superblock counter drift...");
           await api.injectCorruption();
-          addLog("output", "Faults injected. Volume status is now CORRUPTED.");
+          addLog("output", "Faults injected. Health status is now CORRUPTED.");
           onRefresh();
           break;
         }
 
         case "fsck": {
-          addLog("info", "Running fsck scan and repair against ground truth...");
+          addLog("info", "Running fsck audit against inode ground truth...");
           const res = await api.runFsck(true);
           if (res.anomalies.length === 0) {
-            addLog("output", "fsck clean: 0 anomalies detected. File system is HEALTHY.");
+            addLog("output", "fsck clean: 0 anomalies detected. Volume is HEALTHY.");
           } else {
             const report = res.anomalies
-              .map((a) => `[${a.severity}] ${a.type}: ${a.description} -> ${a.fixed ? "REPAIRED" : "UNFIXED"}`)
+              .map(
+                (a) =>
+                  `[${a.severity}] ${a.type}: ${a.description} -> ${a.fixed ? "REPAIRED" : "UNFIXED"}`
+              )
               .join("\n");
-            addLog("output", `fsck Anomaly Report:\n${report}\nDisk successfully healed!`);
+            addLog("output", `fsck Report:\n${report}\nVolume repaired successfully.`);
           }
           if (onOpenFsckModal) onOpenFsckModal(res);
           onRefresh();
@@ -268,13 +262,13 @@ export const WebTerminal: React.FC<WebTerminalProps> = ({
 
         case "format": {
           await api.formatVolume(0);
-          addLog("output", "Disk cleanly formatted. Inode 0 (/) initialized.");
+          addLog("output", "Volume reformatted cleanly. Root Inode #0 initialized.");
           onRefresh();
           break;
         }
 
         default:
-          addLog("error", `Unknown command: '${cmd}'. Type 'help' for available commands.`);
+          addLog("error", `Unknown command: '${cmd}'. Type 'help' for supported commands.`);
       }
     } catch (err: any) {
       addLog("error", `Error: ${err.message}`);
@@ -306,88 +300,70 @@ export const WebTerminal: React.FC<WebTerminalProps> = ({
   };
 
   return (
-    <div
-      className={`fixed bottom-0 left-0 right-0 z-40 bg-[#090C14]/95 backdrop-blur-2xl border-t border-white/[0.08] transition-all duration-300 shadow-[0_-8px_32px_rgba(0,0,0,0.6)] ${
+    <aside
+      aria-label="Kernel Console"
+      className={`fixed bottom-0 left-0 right-0 z-40 bg-white/90 backdrop-blur-2xl border-t border-black/[0.08] transition-all duration-300 shadow-[0_-6px_28px_rgba(0,0,0,0.06)] ${
         isOpen ? "h-80" : "h-11"
       }`}
     >
-      {/* Drawer Bar Header */}
-      <div
-        onClick={() => setIsOpen(!isOpen)}
-        className="h-11 px-6 flex items-center justify-between cursor-pointer border-b border-white/[0.04] hover:bg-white/[0.02]"
-      >
-        <div className="flex items-center gap-3">
-          <TerminalIcon className="w-4 h-4 text-violet-400" />
-          <span className="text-xs font-bold text-slate-200 tracking-wide">
-            VaultFS Interactive Kernel CLI
-          </span>
-          <span className="text-[10px] font-mono text-slate-500">
-            [Type 'help' for shell commands]
-          </span>
-        </div>
-
-        {/* 1-Click Macro Pills */}
-        <div
-          onClick={(e) => e.stopPropagation()}
-          className="hidden md:flex items-center gap-2 text-xs font-mono"
+      {/* Top Drawer Bar */}
+      <div className="h-11 px-4 sm:px-6 lg:px-8 max-w-[1600px] mx-auto flex items-center justify-between gap-3 border-b border-black/[0.05]">
+        <button
+          type="button"
+          onClick={() => setIsOpen(!isOpen)}
+          aria-expanded={isOpen}
+          className="flex items-center gap-2.5 text-left py-1 rounded-lg hover:text-[#0071E3] transition-colors"
         >
-          <span className="text-slate-500 text-[10px]">Macro Pills:</span>
-          <button
-            onClick={() => executeCommand("age")}
-            className="px-2 py-0.5 rounded bg-amber-500/10 hover:bg-amber-500/20 text-amber-300 border border-amber-500/30 text-[11px]"
-          >
-            $ age
-          </button>
-          <button
-            onClick={() => executeCommand("df")}
-            className="px-2 py-0.5 rounded bg-cyan-500/10 hover:bg-cyan-500/20 text-cyan-300 border border-cyan-500/30 text-[11px]"
-          >
-            $ df
-          </button>
-          <button
-            onClick={() => executeCommand("defrag")}
-            className="px-2 py-0.5 rounded bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 text-[11px]"
-          >
-            $ defrag
-          </button>
-          <button
-            onClick={() => executeCommand("corrupt")}
-            className="px-2 py-0.5 rounded bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 border border-rose-500/30 text-[11px]"
-          >
-            $ corrupt
-          </button>
-          <button
-            onClick={() => executeCommand("fsck")}
-            className="px-2 py-0.5 rounded bg-violet-500/10 hover:bg-violet-500/20 text-violet-300 border border-violet-500/30 text-[11px]"
-          >
-            $ fsck
-          </button>
-        </div>
+          <TerminalIcon className="w-4 h-4 text-[#0071E3] shrink-0" aria-hidden="true" />
+          <span className="text-[12.5px] font-semibold text-[#1D1D1F] tracking-tight">
+            Kernel Console
+          </span>
+          <span className="hidden sm:inline text-[11px] font-mono text-[#6E6E73]">
+            Type &apos;help&apos; for shell commands
+          </span>
+        </button>
 
+        {/* Quick Console Commands + Expand Chevron */}
         <div className="flex items-center gap-2">
-          {isOpen ? (
-            <ChevronDown className="w-4 h-4 text-slate-400" />
-          ) : (
-            <ChevronUp className="w-4 h-4 text-slate-400" />
-          )}
+          <div className="hidden md:flex items-center gap-1.5 text-[11px] font-mono">
+            {(["ls", "df", "age", "defrag", "fsck"] as const).map((macro) => (
+              <button
+                key={macro}
+                type="button"
+                onClick={() => executeCommand(macro, true)}
+                className="px-2.5 py-1 rounded-lg bg-[#F2F2F7] hover:bg-[#E5E5EA] text-[#1D1D1F] border border-black/[0.06] font-medium transition-colors"
+              >
+                {macro}
+              </button>
+            ))}
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setIsOpen(!isOpen)}
+            aria-label={isOpen ? "Collapse kernel console" : "Expand kernel console"}
+            className="p-1.5 rounded-lg text-[#515154] hover:text-[#1D1D1F] hover:bg-black/[0.05] transition-colors"
+          >
+            {isOpen ? <ChevronDown className="w-4 h-4" /> : <ChevronUp className="w-4 h-4" />}
+          </button>
         </div>
       </div>
 
-      {/* Terminal Body */}
+      {/* Console Output & Prompt */}
       {isOpen && (
-        <div className="p-4 flex flex-col h-[calc(100%-44px)] font-mono text-xs">
-          <div className="flex-1 overflow-y-auto space-y-1.5 pr-2 mb-2 select-text">
+        <div className="max-w-[1600px] mx-auto h-[calc(100%-44px)] flex flex-col font-mono text-[12px] bg-[#FAFAFC]">
+          <div className="flex-1 overflow-y-auto px-4 sm:px-6 lg:px-8 py-3 space-y-1.5 select-text">
             {logs.map((log, idx) => (
               <div
                 key={`term-log-${idx}`}
                 className={`whitespace-pre-wrap leading-relaxed ${
                   log.type === "input"
-                    ? "text-violet-400 font-bold"
+                    ? "text-[#0071E3] font-semibold"
                     : log.type === "error"
-                    ? "text-rose-400 bg-rose-500/10 px-2 py-1 rounded border border-rose-500/20"
+                    ? "text-rose-800 bg-rose-50 px-2.5 py-1.5 rounded-lg border border-rose-200"
                     : log.type === "info"
-                    ? "text-cyan-400/90"
-                    : "text-slate-300"
+                    ? "text-[#0369A1]"
+                    : "text-[#1D1D1F]"
                 }`}
               >
                 {log.text}
@@ -396,22 +372,21 @@ export const WebTerminal: React.FC<WebTerminalProps> = ({
             <div ref={bottomRef} />
           </div>
 
-          {/* Command Prompt Line */}
-          <div className="flex items-center gap-2 pt-2 border-t border-white/[0.06] bg-[#090C14]">
-            <span className="text-violet-400 font-bold">vaultfs&gt;</span>
+          <div className="flex items-center gap-2 px-4 sm:px-6 lg:px-8 py-2.5 border-t border-black/[0.07] bg-white">
+            <span className="text-[#0071E3] font-semibold select-none">vaultfs&gt;</span>
             <input
               ref={inputRef}
               type="text"
+              aria-label="Kernel console command input"
               value={input}
               onChange={(e) => setInput(e.target.value)}
               onKeyDown={handleKeyDown}
               placeholder="e.g. ls, stat kernel.sys, df, age, defrag, fsck"
-              className="flex-1 bg-transparent text-white outline-none font-mono text-xs placeholder-slate-600"
+              className="flex-1 bg-transparent text-[#1D1D1F] outline-none font-mono text-[12px] placeholder-[#8E8E93]"
             />
           </div>
         </div>
       )}
-    </div>
+    </aside>
   );
 };
-

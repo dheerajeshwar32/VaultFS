@@ -125,9 +125,9 @@ export function createWebSocketClient(
 
   function connect() {
     const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
-    // Direct connection to FastAPI on port 8000 avoids intermediate Node proxy drops on page reload
-    const isDev = window.location.port === "5173" || window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1";
-    const host = isDev ? "127.0.0.1:8000" : window.location.host;
+    // In Vite dev server (:5173), connect directly to FastAPI (:8000) to avoid Node proxy aborts on reload
+    const isViteDev = window.location.port === "5173";
+    const host = isViteDev ? `${window.location.hostname || "127.0.0.1"}:8000` : window.location.host;
     const url = `${protocol}//${host}/ws`;
 
     ws = new WebSocket(url);

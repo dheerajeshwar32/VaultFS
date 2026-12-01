@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useState, useMemo } from "react";
 import {
   FileText,
   Folder,
@@ -6,17 +6,17 @@ import {
   FilePlus,
   Trash2,
   Eye,
-  ChevronRight,
-  HardDrive,
-  Clock,
-  ArrowRight,
   Check,
   AlertCircle,
-  X,
-  Sparkles,
+  Search,
 } from "lucide-react";
-import { InodeState, CreateFilePayload, FileDetailResponse } from "../types/vfs";
+import { InodeState, FileDetailResponse } from "../types/vfs";
 import { api } from "../api/client";
+import {
+  AppleDialog,
+  AppleDialogHeader,
+  AppleConfirmDialog,
+} from "./AppleDialog";
 
 interface FileExplorerProps {
   inodes: InodeState[];
@@ -29,6 +29,7 @@ interface FileExplorerProps {
   onCloseMkdirModal: () => void;
   onRefresh: () => void;
   onSelectBlock: (blockId: number | null) => void;
+  onErrorNotice?: (msg: string) => void;
 }
 
 export const FileExplorer: React.FC<FileExplorerProps> = ({
@@ -42,8 +43,9 @@ export const FileExplorer: React.FC<FileExplorerProps> = ({
   onCloseMkdirModal,
   onRefresh,
   onSelectBlock,
+  onErrorNotice,
 }) => {
-  // Modal Form States
+  const [searchQuery, setSearchQuery] = useState("");
   const [fileName, setFileName] = useState("");
   const [fileContent, setFileContent] = useState("");
   const [fileSize, setFileSize] = useState(1024);
@@ -55,19 +57,34 @@ export const FileExplorer: React.FC<FileExplorerProps> = ({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [formError, setFormError] = useState("");
 
-  // Content Preview Modal State
   const [previewContent, setPreviewContent] = useState<FileDetailResponse | null>(null);
-  const [isLoadingPreview, setIsLoadingPreview] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<InodeState | null>(null);
 
-  // Filter active inodes
-  const activeInodes = inodes.filter((i) => i.in_use === 1 && i.inode_id !== 0);
-  const directories = inodes.filter((i) => i.in_use === 1 && i.file_type === 1);
+  const activeInodes = useMemo(
+    () => inodes.filter((i) => i.in_use === 1 && i.inode_id !== 0),
+    [inodes]
+  );
 
-  // Handle Create File
+  const directories = useMemo(
+    () => inodes.filter((i) => i.in_use === 1 && i.file_type === 1),
+    [inodes]
+  );
+
+  const filteredInodes = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return activeInodes;
+    return activeInodes.filter(
+      (i) =>
+        i.name.toLowerCase().includes(q) ||
+        i.alloc_label.toLowerCase().includes(q) ||
+        String(i.inode_id).includes(q)
+    );
+  }, [activeInodes, searchQuery]);
+
   const handleCreateFile = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!fileName.trim()) {
-      setFormError("File name is required");
+      setFormError("File name is required.");
       return;
     }
     setFormError("");
@@ -85,20 +102,20 @@ export const FileExplorer: React.FC<FileExplorerProps> = ({
       setFileName("");
       setFileContent("");
       setFileSize(1024);
+      setParentInode(0);
       onCloseFileModal();
       onRefresh();
     } catch (err: any) {
-      setFormError(err.message || "Failed to create file");
+      setFormError(err.message || "Failed to create file.");
     } finally {
       setIsSubmitting(false);
     }
   };
 
-  // Handle Mkdir
   const handleMkdir = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!dirName.trim()) {
-      setFormError("Directory name is required");
+      setFormError("Directory name is required.");
       return;
     }
     setFormError("");
@@ -107,39 +124,41 @@ export const FileExplorer: React.FC<FileExplorerProps> = ({
     try {
       await api.mkdir(dirName.trim(), parentInode);
       setDirName("");
+      setParentInode(0);
       onCloseMkdirModal();
       onRefresh();
     } catch (err: any) {
-      setFormError(err.message || "Failed to create directory");
+      setFormError(err.message || "Failed to create directory.");
     } finally {
       setIsSubmitting(false);
     }
   };
 
-  // Handle Delete File
-  const handleDelete = async (inodeId: number) => {
-    if (!window.confirm(`Are you sure you want to delete Inode #${inodeId}?`)) return;
+  const confirmDelete = async () => {
+    if (!deleteTarget) return;
+    const id = deleteTarget.inode_id;
+    setDeleteTarget(null);
     try {
-      await api.deleteFile(inodeId);
-      if (selectedInode?.inode_id === inodeId) {
+      await api.deleteFile(id);
+      if (selectedInode?.inode_id === id) {
         onSelectInode(null);
       }
       onRefresh();
     } catch (err: any) {
-      alert(`Delete Error: ${err.message}`);
+      if (onErrorNotice) {
+        onErrorNotice(`Delete Error: ${err.message}`);
+      }
     }
   };
 
-  // View file content modal
   const handleViewContent = async (inodeId: number) => {
-    setIsLoadingPreview(true);
     try {
       const detail = await api.getFile(inodeId);
       setPreviewContent(detail);
     } catch (err: any) {
-      alert(`Read Error: ${err.message}`);
-    } finally {
-      setIsLoadingPreview(false);
+      if (onErrorNotice) {
+        onErrorNotice(`Read Error: ${err.message}`);
+      }
     }
   };
 
@@ -147,20 +166,20 @@ export const FileExplorer: React.FC<FileExplorerProps> = ({
     switch (method) {
       case 0:
         return (
-          <span className="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
-            CONTIGUOUS
+          <span className="px-2 py-0.5 rounded-full text-[10px] font-medium bg-emerald-50 text-emerald-700 border border-emerald-200/80">
+            Contiguous
           </span>
         );
       case 1:
         return (
-          <span className="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-violet-500/20 text-violet-300 border border-violet-500/30">
-            LINKED
+          <span className="px-2 py-0.5 rounded-full text-[10px] font-medium bg-indigo-50 text-indigo-700 border border-indigo-200/80">
+            Linked
           </span>
         );
       case 2:
         return (
-          <span className="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-cyan-500/20 text-cyan-300 border border-cyan-500/30">
-            INDEXED
+          <span className="px-2 py-0.5 rounded-full text-[10px] font-medium bg-sky-50 text-sky-700 border border-sky-200/80">
+            Indexed
           </span>
         );
       default:
@@ -168,45 +187,84 @@ export const FileExplorer: React.FC<FileExplorerProps> = ({
     }
   };
 
+  const closeFileModalClean = () => {
+    setFormError("");
+    onCloseFileModal();
+  };
+
+  const closeMkdirModalClean = () => {
+    setFormError("");
+    onCloseMkdirModal();
+  };
+
   return (
-    <div className="bg-[#0F131D]/90 backdrop-blur-xl border border-white/[0.07] rounded-2xl shadow-[0_8px_32px_rgba(0,0,0,0.45)] p-5 flex flex-col h-full">
-      {/* Explorer Header */}
-      <div className="flex items-center justify-between pb-3 mb-3 border-b border-white/[0.06]">
-        <div className="flex items-center gap-2">
-          <Folder className="w-4 h-4 text-cyan-400" />
-          <h2 className="text-sm font-bold tracking-wide uppercase text-slate-200">
-            Virtual VFS Inode Hierarchy
-          </h2>
+    <section className="bg-white border border-black/[0.07] rounded-[20px] shadow-apple-card p-5 flex flex-col h-full">
+      {/* Header */}
+      <div className="flex items-center justify-between pb-3.5 mb-3 border-b border-black/[0.06]">
+        <div className="flex items-center gap-2.5">
+          <div className="w-7 h-7 rounded-lg bg-[#F2F2F7] border border-black/[0.06] flex items-center justify-center">
+            <Folder className="w-3.5 h-3.5 text-[#0071E3]" aria-hidden="true" />
+          </div>
+          <div>
+            <h2 className="text-[13.5px] font-semibold text-[#1D1D1F] tracking-tight leading-tight">
+              Volume Hierarchy
+            </h2>
+            <p className="text-[11px] text-[#6E6E73] tabular-nums">
+              {activeInodes.length} of 63 Inodes allocated
+            </p>
+          </div>
         </div>
-        <span className="text-xs font-mono text-slate-400">
-          {activeInodes.length} / 63 Inodes
-        </span>
       </div>
 
-      {/* Inodes List */}
-      <div className="flex-1 overflow-y-auto space-y-2 pr-1 max-h-[560px]">
-        {/* Root Directory Item */}
-        <div className="flex items-center justify-between p-2.5 rounded-xl bg-[#161B28]/60 border border-white/[0.04]">
-          <div className="flex items-center gap-2.5">
-            <Folder className="w-4 h-4 text-amber-400" />
-            <div>
-              <div className="flex items-center gap-2">
-                <span className="text-xs font-bold text-white">/ (Root Directory)</span>
-                <span className="text-[10px] font-mono text-amber-400 bg-amber-500/10 px-1.5 rounded">
-                  Inode 0
-                </span>
-              </div>
+      {/* Finder-style Search Bar */}
+      {activeInodes.length > 0 && (
+        <div className="relative mb-3">
+          <Search
+            className="w-3.5 h-3.5 text-[#6E6E73] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+            aria-hidden="true"
+          />
+          <input
+            type="search"
+            aria-label="Filter inodes by name or allocation type"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Filter files or strategy..."
+            className="w-full bg-[#F2F2F7]/90 hover:bg-[#EAECEF] focus:bg-white border border-transparent focus:border-[#0071E3]/40 rounded-[10px] pl-8 pr-3 py-1.5 text-[12px] text-[#1D1D1F] placeholder-[#6E6E73] outline-none transition-all"
+          />
+        </div>
+      )}
+
+      {/* Inode Source List */}
+      <div className="flex-1 overflow-y-auto space-y-2 pr-0.5 max-h-[600px]">
+        {/* Root Directory Card */}
+        <div className="flex items-center justify-between px-3 py-2.5 rounded-xl bg-[#F7F7FA] border border-black/[0.05]">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <Folder className="w-4 h-4 text-[#0071E3] shrink-0" aria-hidden="true" />
+            <div className="flex items-center gap-2 min-w-0">
+              <span className="text-[12.5px] font-semibold text-[#1D1D1F] truncate">/ (Root)</span>
+              <span className="text-[10px] font-mono text-[#6E6E73] bg-white px-1.5 py-0.5 rounded border border-black/[0.06]">
+                #0
+              </span>
             </div>
           </div>
-          <span className="text-[10px] font-mono text-slate-400">SYSTEM</span>
+          <span className="text-[10px] font-semibold uppercase tracking-wider text-[#6E6E73]">
+            System
+          </span>
         </div>
 
         {activeInodes.length === 0 ? (
-          <div className="text-center py-12 text-slate-500 text-xs">
-            No files found on volume. Click "+ New File" or "Simulate Aging" above.
+          <div className="text-center py-12 px-4 rounded-2xl bg-[#FAFAFC] border border-dashed border-black/[0.09]">
+            <p className="text-[12.5px] font-medium text-[#515154]">No files on volume</p>
+            <p className="text-[11px] text-[#6E6E73] mt-1">
+              Click <strong>New File</strong> or <strong>Age</strong> in the toolbar to populate disk.img.
+            </p>
+          </div>
+        ) : filteredInodes.length === 0 ? (
+          <div className="text-center py-8 text-[#6E6E73] text-[12px]">
+            No matching inodes for "{searchQuery}".
           </div>
         ) : (
-          activeInodes.map((inode) => {
+          filteredInodes.map((inode) => {
             const isSelected = selectedInode?.inode_id === inode.inode_id;
             return (
               <div
@@ -216,80 +274,94 @@ export const FileExplorer: React.FC<FileExplorerProps> = ({
                 onMouseLeave={() => onHoverInode(null)}
                 className={`flex flex-col p-3 rounded-xl border transition-all cursor-pointer ${
                   isSelected
-                    ? "bg-violet-950/30 border-violet-500/60 shadow-lg shadow-violet-500/10 ring-1 ring-violet-400/40"
-                    : "bg-[#161B28]/40 border-white/[0.04] hover:border-white/15 hover:bg-[#161B28]/80"
+                    ? "bg-[#0071E3]/[0.06] border-[#0071E3]/45 shadow-sm"
+                    : "bg-white border-black/[0.07] hover:border-black/[0.15] hover:bg-[#FAFAFC]"
                 }`}
               >
+                {/* Row 1: Identity + Inline Controls */}
                 <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="flex items-center gap-2 min-w-0">
                     {inode.file_type === 1 ? (
-                      <Folder className="w-4 h-4 text-cyan-400 shrink-0" />
+                      <Folder className="w-4 h-4 text-[#0284C7] shrink-0" aria-hidden="true" />
                     ) : (
-                      <FileText className="w-4 h-4 text-slate-300 shrink-0" />
+                      <FileText className="w-4 h-4 text-[#515154] shrink-0" aria-hidden="true" />
                     )}
-                    <span className="text-xs font-semibold text-slate-200 truncate">
+                    <span className="text-[12.5px] font-semibold text-[#1D1D1F] truncate">
                       {inode.name}
                     </span>
-                    <span className="text-[10px] font-mono text-slate-400">
+                    <span className="text-[10.5px] font-mono text-[#6E6E73] tabular-nums shrink-0">
                       #{inode.inode_id}
                     </span>
                   </div>
-                  <div className="flex items-center gap-2 shrink-0">
-                    {getAllocBadge(inode.alloc_method)}
+
+                  <div className="flex items-center gap-1 shrink-0">
+                    {inode.file_type === 0 && (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleViewContent(inode.inode_id);
+                        }}
+                        aria-label={`Inspect content of ${inode.name}`}
+                        className="p-1.5 rounded-lg text-[#6E6E73] hover:text-[#0071E3] hover:bg-[#0071E3]/10 transition-colors"
+                        title="Inspect Decoded Content"
+                      >
+                        <Eye className="w-3.5 h-3.5" aria-hidden="true" />
+                      </button>
+                    )}
                     <button
+                      type="button"
                       onClick={(e) => {
                         e.stopPropagation();
-                        handleViewContent(inode.inode_id);
+                        setDeleteTarget(inode);
                       }}
-                      className="p-1 rounded text-slate-400 hover:text-cyan-300 hover:bg-white/[0.06] transition-all"
-                      title="Inspect Decoded Content"
+                      aria-label={`Delete ${inode.name}`}
+                      className="p-1.5 rounded-lg text-[#6E6E73] hover:text-rose-600 hover:bg-rose-50 transition-colors"
+                      title="Delete Inode"
                     >
-                      <Eye className="w-3.5 h-3.5" />
-                    </button>
-                    <button
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        handleDelete(inode.inode_id);
-                      }}
-                      className="p-1 rounded text-slate-400 hover:text-rose-400 hover:bg-rose-500/10 transition-all"
-                      title="Delete File"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
+                      <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
                     </button>
                   </div>
                 </div>
 
-                {/* Sub info */}
-                <div className="mt-2 pt-2 border-t border-white/[0.04] flex items-center justify-between text-[11px] font-mono text-slate-400">
-                  <div className="flex items-center gap-2">
-                    <span>{inode.size_bytes} B</span>
-                    <span>•</span>
-                    <span>{inode.block_count} blocks</span>
-                  </div>
+                {/* Row 2: Strategy Pill + Size & Seek */}
+                <div className="mt-2 pt-2 border-t border-black/[0.05] flex items-center justify-between gap-2 text-[11px] tabular-nums">
                   <div className="flex items-center gap-1.5">
-                    <span className="text-[10px] text-slate-500">Seek:</span>
-                    <span className="text-cyan-400 font-bold">{inode.seek_distance} blks</span>
+                    {inode.file_type === 1 ? (
+                      <span className="px-2 py-0.5 rounded-full text-[10px] font-medium bg-sky-50 text-sky-700 border border-sky-200">
+                        Directory
+                      </span>
+                    ) : (
+                      getAllocBadge(inode.alloc_method)
+                    )}
+                    <span className="font-mono text-[#515154] text-[10.5px]">
+                      {inode.size_bytes.toLocaleString()} B · {inode.block_count} blks
+                    </span>
                   </div>
+                  <span className="font-mono text-[10.5px] text-[#6E6E73] shrink-0">
+                    Seek <strong className="text-[#1D1D1F]">{inode.seek_distance}</strong>
+                  </span>
                 </div>
 
-                {/* Block Chain Pills */}
+                {/* Row 3: Allocated Block Chain Pills */}
                 {isSelected && inode.blocks_chain.length > 0 && (
-                  <div className="mt-2.5 pt-2 border-t border-white/[0.06]">
-                    <span className="text-[10px] text-slate-400 block mb-1 font-semibold uppercase tracking-wider">
-                      Allocated Sector Chain:
+                  <div className="mt-2.5 pt-2 border-t border-[#0071E3]/15">
+                    <span className="text-[10px] text-[#515154] block mb-1.5 font-semibold uppercase tracking-wider">
+                      Sector Chain
                     </span>
                     <div className="flex flex-wrap gap-1">
                       {inode.blocks_chain.map((bId, idx) => (
                         <button
                           key={`chain-pill-${inode.inode_id}-${bId}`}
+                          type="button"
                           onClick={(e) => {
                             e.stopPropagation();
                             onSelectBlock(bId);
                           }}
-                          className={`px-1.5 py-0.5 rounded text-[10px] font-mono transition-all ${
+                          className={`px-1.5 py-0.5 rounded-md text-[10.5px] font-mono tabular-nums transition-colors ${
                             bId === inode.index_block
-                              ? "bg-fuchsia-500/20 text-fuchsia-300 border border-fuchsia-500/40"
-                              : "bg-white/[0.06] hover:bg-white/[0.12] text-slate-300 border border-white/[0.08]"
+                              ? "bg-purple-100 text-purple-800 border border-purple-300 font-semibold"
+                              : "bg-white hover:bg-[#F2F2F7] text-[#1D1D1F] border border-black/[0.1]"
                           }`}
                         >
                           {bId === inode.index_block ? `Idx:${bId}` : `#${bId}`}
@@ -305,313 +377,358 @@ export const FileExplorer: React.FC<FileExplorerProps> = ({
         )}
       </div>
 
-      {/* CREATE FILE MODAL */}
-      {isFileModalOpen && (
-        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-md flex items-center justify-center p-4">
-          <div className="bg-[#0F131D] border border-white/[0.1] rounded-2xl p-6 w-full max-w-xl shadow-2xl relative animate-fade-in max-h-[90vh] overflow-y-auto">
-            <button
-              onClick={onCloseFileModal}
-              className="absolute top-5 right-5 p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-white/[0.06]"
-            >
-              <X className="w-4 h-4" />
-            </button>
-
-            <div className="flex items-center gap-3 mb-5">
-              <div className="p-2.5 rounded-xl bg-violet-600/20 text-violet-300 border border-violet-500/30">
-                <FilePlus className="w-5 h-5" />
-              </div>
-              <div>
-                <h3 className="text-base font-bold text-white">Create File on Raw Volume</h3>
-                <p className="text-xs text-slate-400">
-                  Writes raw binary blocks to disk.img with full struct persistence.
-                </p>
-              </div>
+      {/* CREATE FILE NATIVE DIALOG */}
+      <AppleDialog
+        open={isFileModalOpen}
+        onClose={closeFileModalClean}
+        titleId="create-file-dialog-title"
+        maxWidthClass="max-w-xl"
+      >
+        <AppleDialogHeader
+          titleId="create-file-dialog-title"
+          title="Create File on Raw Volume"
+          subtitle="Allocates physical blocks and writes little-endian binary structs to disk.img."
+          icon={
+            <div className="w-10 h-10 rounded-xl bg-blue-50 text-[#0071E3] border border-blue-200/80 flex items-center justify-center">
+              <FilePlus className="w-5 h-5" aria-hidden="true" />
             </div>
+          }
+          onClose={closeFileModalClean}
+        />
 
-            {formError && (
-              <div className="mb-4 p-3 rounded-xl bg-rose-500/15 border border-rose-500/40 text-rose-300 text-xs flex items-center gap-2">
-                <AlertCircle className="w-4 h-4 shrink-0" />
-                <span>{formError}</span>
-              </div>
-            )}
-
-            <form onSubmit={handleCreateFile} className="space-y-4">
-              <div>
-                <label className="block text-xs font-semibold text-slate-300 mb-1.5">
-                  File Name
-                </label>
-                <input
-                  type="text"
-                  value={fileName}
-                  onChange={(e) => setFileName(e.target.value)}
-                  placeholder="e.g., telemetry_dump.log"
-                  className="w-full bg-[#161B28] border border-white/[0.08] focus:border-violet-500 rounded-xl px-3.5 py-2 text-sm text-white placeholder-slate-500 outline-none transition-all"
-                  required
-                />
-              </div>
-
-              {/* Allocation Strategy Visual Cards */}
-              <div>
-                <label className="block text-xs font-semibold text-slate-300 mb-1.5">
-                  Allocation Strategy
-                </label>
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
-                  {/* Contiguous */}
-                  <div
-                    onClick={() => setAllocMethod(0)}
-                    className={`p-3 rounded-xl border cursor-pointer transition-all ${
-                      allocMethod === 0
-                        ? "bg-emerald-500/15 border-emerald-400 text-white shadow-md shadow-emerald-500/10"
-                        : "bg-[#161B28]/50 border-white/[0.06] text-slate-400 hover:border-white/15"
-                    }`}
-                  >
-                    <div className="flex items-center justify-between mb-1">
-                      <span className="text-xs font-bold text-emerald-300">Contiguous (0)</span>
-                      {allocMethod === 0 && <Check className="w-3.5 h-3.5 text-emerald-400" />}
-                    </div>
-                    <p className="text-[11px] text-slate-400 leading-snug">
-                      $O(1)$ Direct Addressing. Fails if fragmented.
-                    </p>
-                  </div>
-
-                  {/* Linked */}
-                  <div
-                    onClick={() => setAllocMethod(1)}
-                    className={`p-3 rounded-xl border cursor-pointer transition-all ${
-                      allocMethod === 1
-                        ? "bg-violet-500/15 border-violet-400 text-white shadow-md shadow-violet-500/10"
-                        : "bg-[#161B28]/50 border-white/[0.06] text-slate-400 hover:border-white/15"
-                    }`}
-                  >
-                    <div className="flex items-center justify-between mb-1">
-                      <span className="text-xs font-bold text-violet-300">Linked (1)</span>
-                      {allocMethod === 1 && <Check className="w-3.5 h-3.5 text-violet-400" />}
-                    </div>
-                    <p className="text-[11px] text-slate-400 leading-snug">
-                      No External Frag. $O(N)$ Seek Chain.
-                    </p>
-                  </div>
-
-                  {/* Indexed */}
-                  <div
-                    onClick={() => setAllocMethod(2)}
-                    className={`p-3 rounded-xl border cursor-pointer transition-all ${
-                      allocMethod === 2
-                        ? "bg-cyan-500/15 border-cyan-400 text-white shadow-md shadow-cyan-500/10"
-                        : "bg-[#161B28]/50 border-white/[0.06] text-slate-400 hover:border-white/15"
-                    }`}
-                  >
-                    <div className="flex items-center justify-between mb-1">
-                      <span className="text-xs font-bold text-cyan-300">Indexed (2)</span>
-                      {allocMethod === 2 && <Check className="w-3.5 h-3.5 text-cyan-400" />}
-                    </div>
-                    <p className="text-[11px] text-slate-400 leading-snug">
-                      $O(1)$ Direct Index Table. Modern Standard.
-                    </p>
-                  </div>
-                </div>
-              </div>
-
-              {/* Fit Strategy for Contiguous */}
-              {allocMethod === 0 && (
-                <div className="bg-[#161B28]/60 p-3 rounded-xl border border-white/[0.06]">
-                  <label className="block text-xs font-semibold text-slate-300 mb-2">
-                    Contiguous Fit Algorithm
-                  </label>
-                  <div className="flex gap-4">
-                    <label className="flex items-center gap-2 text-xs text-slate-300 cursor-pointer">
-                      <input
-                        type="radio"
-                        name="fit"
-                        value="first_fit"
-                        checked={fitStrategy === "first_fit"}
-                        onChange={(e) => setFitStrategy(e.target.value)}
-                        className="accent-violet-500"
-                      />
-                      <span>First-Fit (First sufficient extent)</span>
-                    </label>
-                    <label className="flex items-center gap-2 text-xs text-slate-300 cursor-pointer">
-                      <input
-                        type="radio"
-                        name="fit"
-                        value="best_fit"
-                        checked={fitStrategy === "best_fit"}
-                        onChange={(e) => setFitStrategy(e.target.value)}
-                        className="accent-violet-500"
-                      />
-                      <span>Best-Fit (Smallest fitting extent)</span>
-                    </label>
-                  </div>
-                </div>
-              )}
-
-              {/* File Size Slider */}
-              <div>
-                <div className="flex items-center justify-between text-xs font-semibold text-slate-300 mb-1.5">
-                  <span>Target File Size: {fileSize} Bytes</span>
-                  <span className="text-slate-400 font-mono">
-                    ~{Math.ceil(fileSize / (allocMethod === 1 ? 508 : 512))} blocks
-                  </span>
-                </div>
-                <input
-                  type="range"
-                  min="128"
-                  max="8192"
-                  step="128"
-                  value={fileSize}
-                  onChange={(e) => setFileSize(Number(e.target.value))}
-                  className="w-full accent-violet-500 cursor-pointer"
-                />
-              </div>
-
-              {/* Payload Text Input */}
-              <div>
-                <label className="block text-xs font-semibold text-slate-300 mb-1.5">
-                  Custom Text Payload (Optional)
-                </label>
-                <textarea
-                  value={fileContent}
-                  onChange={(e) => setFileContent(e.target.value)}
-                  placeholder="Leave empty or enter custom text. If file size > content length, text will pattern-repeat."
-                  rows={3}
-                  className="w-full bg-[#161B28] border border-white/[0.08] focus:border-violet-500 rounded-xl px-3 py-2 text-xs text-white placeholder-slate-500 outline-none font-mono"
-                />
-              </div>
-
-              <div className="flex justify-end gap-3 pt-3 border-t border-white/[0.06]">
-                <button
-                  type="button"
-                  onClick={onCloseFileModal}
-                  className="px-4 py-2 rounded-xl text-xs font-semibold text-slate-400 hover:text-white hover:bg-white/[0.06]"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={isSubmitting}
-                  className="px-5 py-2 rounded-xl bg-violet-600 hover:bg-violet-500 text-white text-xs font-bold shadow-lg shadow-violet-600/30 transition-all disabled:opacity-50"
-                >
-                  {isSubmitting ? "Writing to disk.img..." : "Create & Persist File"}
-                </button>
-              </div>
-            </form>
+        {formError && (
+          <div
+            role="alert"
+            className="mb-4 p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-[12px] flex items-center gap-2"
+          >
+            <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" aria-hidden="true" />
+            <span>{formError}</span>
           </div>
-        </div>
-      )}
+        )}
 
-      {/* MKDIR MODAL */}
-      {isMkdirModalOpen && (
-        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-md flex items-center justify-center p-4">
-          <div className="bg-[#0F131D] border border-white/[0.1] rounded-2xl p-6 w-full max-w-md shadow-2xl relative animate-fade-in">
-            <button
-              onClick={onCloseMkdirModal}
-              className="absolute top-5 right-5 p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-white/[0.06]"
-            >
-              <X className="w-4 h-4" />
-            </button>
-
-            <div className="flex items-center gap-3 mb-5">
-              <div className="p-2.5 rounded-xl bg-cyan-600/20 text-cyan-300 border border-cyan-500/30">
-                <FolderPlus className="w-5 h-5" />
-              </div>
-              <div>
-                <h3 className="text-base font-bold text-white">Create Directory</h3>
-                <p className="text-xs text-slate-400">Allocates a directory inode entry.</p>
-              </div>
-            </div>
-
-            {formError && (
-              <div className="mb-4 p-3 rounded-xl bg-rose-500/15 border border-rose-500/40 text-rose-300 text-xs flex items-center gap-2">
-                <AlertCircle className="w-4 h-4 shrink-0" />
-                <span>{formError}</span>
-              </div>
-            )}
-
-            <form onSubmit={handleMkdir} className="space-y-4">
-              <div>
-                <label className="block text-xs font-semibold text-slate-300 mb-1.5">
-                  Directory Name
-                </label>
-                <input
-                  type="text"
-                  value={dirName}
-                  onChange={(e) => setDirName(e.target.value)}
-                  placeholder="e.g., system_logs"
-                  className="w-full bg-[#161B28] border border-white/[0.08] focus:border-cyan-500 rounded-xl px-3.5 py-2 text-sm text-white placeholder-slate-500 outline-none transition-all"
-                  required
-                />
-              </div>
-
-              <div className="flex justify-end gap-3 pt-3 border-t border-white/[0.06]">
-                <button
-                  type="button"
-                  onClick={onCloseMkdirModal}
-                  className="px-4 py-2 rounded-xl text-xs font-semibold text-slate-400 hover:text-white hover:bg-white/[0.06]"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={isSubmitting}
-                  className="px-5 py-2 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white text-xs font-bold shadow-lg shadow-cyan-600/30 transition-all disabled:opacity-50"
-                >
-                  {isSubmitting ? "Creating..." : "Create Directory"}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {/* FILE CONTENT INSPECT MODAL */}
-      {previewContent && (
-        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-md flex items-center justify-center p-4">
-          <div className="bg-[#0F131D] border border-white/[0.1] rounded-2xl p-6 w-full max-w-2xl shadow-2xl relative animate-fade-in max-h-[85vh] flex flex-col">
-            <button
-              onClick={() => setPreviewContent(null)}
-              className="absolute top-5 right-5 p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-white/[0.06]"
-            >
-              <X className="w-4 h-4" />
-            </button>
-
-            <div className="flex items-center gap-3 mb-4 pb-3 border-b border-white/[0.06]">
-              <div className="p-2.5 rounded-xl bg-violet-600/20 text-violet-300 border border-violet-500/30">
-                <FileText className="w-5 h-5" />
-              </div>
-              <div>
-                <h3 className="text-base font-bold text-white flex items-center gap-2">
-                  <span>{previewContent.name}</span>
-                  <span className="text-xs font-mono text-slate-400">#{previewContent.inode_id}</span>
-                </h3>
-                <div className="flex items-center gap-2 text-xs text-slate-400">
-                  <span>Strategy: {previewContent.alloc_label}</span>
-                  <span>•</span>
-                  <span>Size: {previewContent.size_bytes} Bytes</span>
-                  <span>•</span>
-                  <span>Blocks: {previewContent.block_count}</span>
-                </div>
-              </div>
-            </div>
-
-            <div className="flex-1 overflow-y-auto bg-[#090C14] border border-white/[0.06] rounded-xl p-4 font-mono text-xs text-emerald-400 whitespace-pre-wrap select-all">
-              {previewContent.content || "// (Empty file)"}
-            </div>
-
-            <div className="mt-4 pt-3 border-t border-white/[0.06] flex items-center justify-between text-xs text-slate-400">
-              <span className="font-mono">
-                Chain: [{previewContent.blocks_chain.join(" -> ")}]
-              </span>
-              <button
-                onClick={() => setPreviewContent(null)}
-                className="px-4 py-1.5 rounded-xl bg-white/[0.06] hover:bg-white/[0.1] text-white font-semibold"
+        <form onSubmit={handleCreateFile} className="space-y-4 overflow-y-auto pr-1">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div className="sm:col-span-2">
+              <label
+                htmlFor="vaultfs-file-name"
+                className="block text-[12px] font-medium text-[#1D1D1F] mb-1.5"
               >
-                Close
+                File Name
+              </label>
+              <input
+                id="vaultfs-file-name"
+                type="text"
+                autoFocus
+                value={fileName}
+                onChange={(e) => setFileName(e.target.value)}
+                placeholder="e.g., telemetry_dump.log"
+                className="w-full bg-[#F7F7FA] focus:bg-white border border-black/[0.12] focus:border-[#0071E3] focus:ring-2 focus:ring-[#0071E3]/15 rounded-xl px-3.5 py-2 text-[13px] text-[#1D1D1F] placeholder-[#8E8E93] outline-none transition-all"
+                required
+              />
+            </div>
+
+            <div>
+              <label
+                htmlFor="vaultfs-parent-dir"
+                className="block text-[12px] font-medium text-[#1D1D1F] mb-1.5"
+              >
+                Parent Folder
+              </label>
+              <select
+                id="vaultfs-parent-dir"
+                value={parentInode}
+                onChange={(e) => setParentInode(Number(e.target.value))}
+                className="w-full bg-[#F7F7FA] focus:bg-white border border-black/[0.12] focus:border-[#0071E3] rounded-xl px-3 py-2 text-[13px] text-[#1D1D1F] outline-none"
+              >
+                {directories.map((dir) => (
+                  <option key={dir.inode_id} value={dir.inode_id}>
+                    {dir.name} (#{dir.inode_id})
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          {/* Allocation Strategy Selector */}
+          <div>
+            <span className="block text-[12px] font-medium text-[#1D1D1F] mb-1.5">
+              Allocation Strategy
+            </span>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+              <button
+                type="button"
+                aria-pressed={allocMethod === 0}
+                onClick={() => setAllocMethod(0)}
+                className={`p-3 rounded-xl border text-left transition-all ${
+                  allocMethod === 0
+                    ? "bg-emerald-50/90 border-emerald-500 ring-1 ring-emerald-500/30"
+                    : "bg-[#F7F7FA] border-black/[0.08] hover:border-black/20"
+                }`}
+              >
+                <div className="flex items-center justify-between mb-1">
+                  <span className="text-[12px] font-semibold text-emerald-800">Contiguous (0)</span>
+                  {allocMethod === 0 && <Check className="w-3.5 h-3.5 text-emerald-600" />}
+                </div>
+                <p className="text-[11px] text-[#515154] leading-snug">
+                  O(1) direct addressing. Fails under external fragmentation.
+                </p>
+              </button>
+
+              <button
+                type="button"
+                aria-pressed={allocMethod === 1}
+                onClick={() => setAllocMethod(1)}
+                className={`p-3 rounded-xl border text-left transition-all ${
+                  allocMethod === 1
+                    ? "bg-indigo-50/90 border-indigo-500 ring-1 ring-indigo-500/30"
+                    : "bg-[#F7F7FA] border-black/[0.08] hover:border-black/20"
+                }`}
+              >
+                <div className="flex items-center justify-between mb-1">
+                  <span className="text-[12px] font-semibold text-indigo-800">Linked (1)</span>
+                  {allocMethod === 1 && <Check className="w-3.5 h-3.5 text-indigo-600" />}
+                </div>
+                <p className="text-[11px] text-[#515154] leading-snug">
+                  Zero external fragmentation. O(N) pointer chain traversal.
+                </p>
+              </button>
+
+              <button
+                type="button"
+                aria-pressed={allocMethod === 2}
+                onClick={() => setAllocMethod(2)}
+                className={`p-3 rounded-xl border text-left transition-all ${
+                  allocMethod === 2
+                    ? "bg-sky-50/90 border-sky-500 ring-1 ring-sky-500/30"
+                    : "bg-[#F7F7FA] border-black/[0.08] hover:border-black/20"
+                }`}
+              >
+                <div className="flex items-center justify-between mb-1">
+                  <span className="text-[12px] font-semibold text-sky-800">Indexed (2)</span>
+                  {allocMethod === 2 && <Check className="w-3.5 h-3.5 text-sky-600" />}
+                </div>
+                <p className="text-[11px] text-[#515154] leading-snug">
+                  O(1) index block lookup. Modern filesystem standard.
+                </p>
               </button>
             </div>
           </div>
-        </div>
-      )}
-    </div>
+
+          {allocMethod === 0 && (
+            <div className="bg-[#F7F7FA] p-3.5 rounded-xl border border-black/[0.06]">
+              <span className="block text-[12px] font-medium text-[#1D1D1F] mb-2">
+                Contiguous Fit Heuristic
+              </span>
+              <div className="flex flex-wrap gap-4">
+                <label className="flex items-center gap-2 text-[12px] text-[#1D1D1F] cursor-pointer">
+                  <input
+                    type="radio"
+                    name="fit"
+                    value="first_fit"
+                    checked={fitStrategy === "first_fit"}
+                    onChange={(e) => setFitStrategy(e.target.value)}
+                    className="accent-[#0071E3]"
+                  />
+                  <span>First-Fit (First sufficient gap)</span>
+                </label>
+                <label className="flex items-center gap-2 text-[12px] text-[#1D1D1F] cursor-pointer">
+                  <input
+                    type="radio"
+                    name="fit"
+                    value="best_fit"
+                    checked={fitStrategy === "best_fit"}
+                    onChange={(e) => setFitStrategy(e.target.value)}
+                    className="accent-[#0071E3]"
+                  />
+                  <span>Best-Fit (Tightest sufficient gap)</span>
+                </label>
+              </div>
+            </div>
+          )}
+
+          {/* Target File Size Slider */}
+          <div>
+            <div className="flex items-center justify-between text-[12px] font-medium text-[#1D1D1F] mb-1.5 tabular-nums">
+              <label htmlFor="vaultfs-file-size">
+                Target File Size: <strong>{fileSize.toLocaleString()} Bytes</strong>
+              </label>
+              <span className="text-[#6E6E73] font-mono text-[11px]">
+                {Math.ceil(fileSize / (allocMethod === 1 ? 508 : 512))}{" "}
+                {allocMethod === 2 ? "+ 1 index block" : "data blocks"}
+              </span>
+            </div>
+            <input
+              id="vaultfs-file-size"
+              type="range"
+              min="128"
+              max="8192"
+              step="128"
+              value={fileSize}
+              onChange={(e) => setFileSize(Number(e.target.value))}
+              className="w-full accent-[#0071E3] cursor-pointer"
+            />
+          </div>
+
+          {/* Payload Textarea */}
+          <div>
+            <label
+              htmlFor="vaultfs-file-payload"
+              className="block text-[12px] font-medium text-[#1D1D1F] mb-1.5"
+            >
+              Payload Content (Optional)
+            </label>
+            <textarea
+              id="vaultfs-file-payload"
+              value={fileContent}
+              onChange={(e) => setFileContent(e.target.value)}
+              placeholder="Optional text payload. If size exceeds content length, content repeats up to target bytes."
+              rows={3}
+              className="w-full bg-[#F7F7FA] focus:bg-white border border-black/[0.12] focus:border-[#0071E3] rounded-xl px-3.5 py-2 text-[12px] text-[#1D1D1F] placeholder-[#8E8E93] outline-none font-mono resize-y"
+            />
+          </div>
+
+          <div className="flex justify-end gap-2.5 pt-3 border-t border-black/[0.06]">
+            <button
+              type="button"
+              onClick={closeFileModalClean}
+              className="px-4 py-2 rounded-xl bg-[#F2F2F7] hover:bg-[#E5E5EA] text-[#1D1D1F] text-[12.5px] font-medium transition-colors"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={isSubmitting}
+              className="px-5 py-2 rounded-xl bg-[#0071E3] hover:bg-[#0077ED] text-white text-[12.5px] font-semibold shadow-sm transition-colors disabled:opacity-50"
+            >
+              {isSubmitting ? "Writing disk.img..." : "Create & Persist"}
+            </button>
+          </div>
+        </form>
+      </AppleDialog>
+
+      {/* MKDIR NATIVE DIALOG */}
+      <AppleDialog
+        open={isMkdirModalOpen}
+        onClose={closeMkdirModalClean}
+        titleId="create-dir-dialog-title"
+        maxWidthClass="max-w-md"
+      >
+        <AppleDialogHeader
+          titleId="create-dir-dialog-title"
+          title="Create Directory"
+          subtitle="Allocates a new directory inode entry inside the hierarchy."
+          icon={
+            <div className="w-10 h-10 rounded-xl bg-sky-50 text-[#0284C7] border border-sky-200/80 flex items-center justify-center">
+              <FolderPlus className="w-5 h-5" aria-hidden="true" />
+            </div>
+          }
+          onClose={closeMkdirModalClean}
+        />
+
+        {formError && (
+          <div
+            role="alert"
+            className="mb-4 p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-[12px] flex items-center gap-2"
+          >
+            <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" aria-hidden="true" />
+            <span>{formError}</span>
+          </div>
+        )}
+
+        <form onSubmit={handleMkdir} className="space-y-4">
+          <div>
+            <label
+              htmlFor="vaultfs-dir-name"
+              className="block text-[12px] font-medium text-[#1D1D1F] mb-1.5"
+            >
+              Directory Name
+            </label>
+            <input
+              id="vaultfs-dir-name"
+              type="text"
+              autoFocus
+              value={dirName}
+              onChange={(e) => setDirName(e.target.value)}
+              placeholder="e.g., system_logs"
+              className="w-full bg-[#F7F7FA] focus:bg-white border border-black/[0.12] focus:border-[#0071E3] rounded-xl px-3.5 py-2 text-[13px] text-[#1D1D1F] placeholder-[#8E8E93] outline-none transition-all"
+              required
+            />
+          </div>
+
+          <div className="flex justify-end gap-2.5 pt-3 border-t border-black/[0.06]">
+            <button
+              type="button"
+              onClick={closeMkdirModalClean}
+              className="px-4 py-2 rounded-xl bg-[#F2F2F7] hover:bg-[#E5E5EA] text-[#1D1D1F] text-[12.5px] font-medium transition-colors"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={isSubmitting}
+              className="px-5 py-2 rounded-xl bg-[#0071E3] hover:bg-[#0077ED] text-white text-[12.5px] font-semibold shadow-sm transition-colors disabled:opacity-50"
+            >
+              {isSubmitting ? "Creating..." : "Create Directory"}
+            </button>
+          </div>
+        </form>
+      </AppleDialog>
+
+      {/* INSPECT CONTENT NATIVE DIALOG */}
+      <AppleDialog
+        open={Boolean(previewContent)}
+        onClose={() => setPreviewContent(null)}
+        titleId="inspect-file-dialog-title"
+        maxWidthClass="max-w-2xl"
+      >
+        {previewContent && (
+          <>
+            <AppleDialogHeader
+              titleId="inspect-file-dialog-title"
+              title={`${previewContent.name} (#${previewContent.inode_id})`}
+              subtitle={`${previewContent.alloc_label} · ${previewContent.size_bytes.toLocaleString()} Bytes · ${previewContent.block_count} blocks`}
+              icon={
+                <div className="w-10 h-10 rounded-xl bg-[#F2F2F7] text-[#1D1D1F] border border-black/[0.08] flex items-center justify-center">
+                  <FileText className="w-5 h-5" aria-hidden="true" />
+                </div>
+              }
+              onClose={() => setPreviewContent(null)}
+            />
+
+            <div className="flex-1 overflow-y-auto bg-[#F7F7FA] border border-black/[0.06] rounded-xl p-4 font-mono text-[12px] text-[#1D1D1F] whitespace-pre-wrap select-text max-h-[45dvh]">
+              {previewContent.content || "// (Empty file)"}
+            </div>
+
+            <div className="mt-4 pt-3 border-t border-black/[0.06] flex flex-wrap items-center justify-between gap-3 text-[11.5px] text-[#6E6E73]">
+              <span className="font-mono tabular-nums">
+                Chain: [{previewContent.blocks_chain.join(" → ")}]
+              </span>
+              <button
+                type="button"
+                onClick={() => setPreviewContent(null)}
+                className="px-4 py-1.5 rounded-xl bg-[#0071E3] hover:bg-[#0077ED] text-white text-[12.5px] font-medium"
+              >
+                Done
+              </button>
+            </div>
+          </>
+        )}
+      </AppleDialog>
+
+      {/* DELETE CONFIRMATION DIALOG */}
+      <AppleConfirmDialog
+        open={Boolean(deleteTarget)}
+        title={deleteTarget ? `Delete "${deleteTarget.name}"?` : "Delete File?"}
+        description={
+          deleteTarget
+            ? `Inode #${deleteTarget.inode_id} and its ${deleteTarget.block_count} allocated disk block(s) will be freed back to the volume bitmap.`
+            : ""
+        }
+        confirmLabel="Delete"
+        destructive
+        onConfirm={confirmDelete}
+        onCancel={() => setDeleteTarget(null)}
+      />
+    </section>
   );
 };
-
