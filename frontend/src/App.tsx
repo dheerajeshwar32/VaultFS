@@ -5,6 +5,7 @@ import { FileExplorer } from "./components/FileExplorer";
 import { TelemetryPanel } from "./components/TelemetryPanel";
 import { BenchmarkLab } from "./components/BenchmarkLab";
 import { WebTerminal } from "./components/WebTerminal";
+import { VaultFSLogo } from "./components/VaultFSLogo";
 import {
   AppleDialog,
   AppleDialogHeader,
@@ -22,7 +23,6 @@ import {
   Sparkles,
   ShieldCheck,
   ArrowRight,
-  BookOpen,
   AlertCircle,
   X,
 } from "lucide-react";
@@ -292,10 +292,8 @@ export default function App() {
         {/* TAB 3: KERNEL ARCHITECTURE */}
         {activeTab === "guide" && (
           <article className="bg-white border border-black/[0.07] rounded-[20px] shadow-apple-card p-6 sm:p-8 max-w-4xl mx-auto space-y-7 animate-fade-in">
-            <header className="flex items-center gap-3.5 pb-5 border-b border-black/[0.06]">
-              <div className="w-11 h-11 rounded-2xl bg-blue-50 text-[#0071E3] border border-blue-200/80 flex items-center justify-center shrink-0">
-                <BookOpen className="w-5 h-5" aria-hidden="true" />
-              </div>
+            <header className="flex items-center gap-4 pb-5 border-b border-black/[0.06]">
+              <VaultFSLogo size={44} />
               <div>
                 <h1 className="text-[20px] font-semibold text-[#1D1D1F] tracking-tight">
                   VaultFS Kernel Architecture Specification

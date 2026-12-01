@@ -1,6 +1,5 @@
 import React from "react";
 import {
-  HardDrive,
   Activity,
   AlertTriangle,
   CheckCircle2,
@@ -17,6 +16,7 @@ import {
   GitBranch,
 } from "lucide-react";
 import { SystemStateResponse } from "../types/vfs";
+import { VaultFSLogo } from "./VaultFSLogo";
 
 interface TopCommandBarProps {
   state: SystemStateResponse | null;
@@ -61,9 +61,7 @@ export const TopCommandBar: React.FC<TopCommandBarProps> = ({
         <div className="max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8 py-2.5 flex flex-wrap items-center justify-between gap-3">
           {/* Left: Volume Identity & Health */}
           <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-[11px] bg-gradient-to-b from-white to-[#F2F2F7] border border-black/[0.09] shadow-sm flex items-center justify-center shrink-0">
-              <HardDrive className="w-[18px] h-[18px] text-[#0071E3]" />
-            </div>
+            <VaultFSLogo size={38} />
 
             <div className="min-w-0">
               <div className="flex items-center gap-2">
