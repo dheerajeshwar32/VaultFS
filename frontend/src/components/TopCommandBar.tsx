@@ -2,7 +2,6 @@ import React from "react";
 import {
   Activity,
   AlertTriangle,
-  CheckCircle2,
   Play,
   RotateCcw,
   Sparkles,
@@ -59,39 +58,32 @@ export const TopCommandBar: React.FC<TopCommandBarProps> = ({
     <>
       <header className="sticky top-0 z-40 border-b border-black/[0.08] bg-white/80 backdrop-blur-2xl">
         <div className="max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8 py-2.5 flex flex-wrap items-center justify-between gap-3">
-          {/* Left: Volume Identity & Health */}
+          {/* Left: Volume Identity & Calm Status */}
           <div className="flex items-center gap-3">
             <VaultFSLogo size={38} />
 
             <div className="min-w-0">
               <div className="flex items-center gap-2">
-                <span className="font-semibold text-[15px] tracking-tight text-[#1D1D1F]">
+                <span className="font-semibold text-[15.5px] tracking-[-0.02em] text-[#1D1D1F] leading-none">
                   VaultFS
                 </span>
-                <span className="px-1.5 py-0.5 text-[10px] font-mono font-medium rounded-md bg-[#F2F2F7] text-[#515154] border border-black/[0.06]">
-                  128 KB
-                </span>
                 <span
-                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium border ${
+                  className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-medium leading-none ${
                     isHealthy
-                      ? "bg-emerald-50 text-emerald-700 border-emerald-200/80"
-                      : "bg-rose-50 text-rose-700 border-rose-200/90"
+                      ? "bg-emerald-500/[0.10] text-emerald-800"
+                      : "bg-rose-500/[0.12] text-rose-800 ring-1 ring-rose-500/25"
                   }`}
                 >
                   {isHealthy ? (
-                    <CheckCircle2 className="w-3 h-3 text-emerald-600" />
+                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0" aria-hidden="true" />
                   ) : (
-                    <AlertTriangle className="w-3 h-3 text-rose-600" />
+                    <AlertTriangle className="w-3 h-3 text-rose-600 shrink-0" aria-hidden="true" />
                   )}
                   <span>{isHealthy ? "Healthy" : "Corrupted"}</span>
                 </span>
               </div>
-              <div className="flex items-center gap-1.5 text-[11px] text-[#6E6E73] tabular-nums">
-                <span className="font-mono text-[10.5px]">disk.img</span>
-                <span aria-hidden="true">·</span>
-                <span>256 sectors</span>
-                <span aria-hidden="true">·</span>
-                <span>Mount #{mountCount}</span>
+              <div className="text-[11px] font-medium text-[#6E6E73] tabular-nums tracking-[-0.005em] leading-tight mt-1 truncate">
+                disk.img · 128 KB · 256 sectors · Mount #{mountCount}
               </div>
             </div>
           </div>
