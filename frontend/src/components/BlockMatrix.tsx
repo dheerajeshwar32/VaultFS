@@ -10,6 +10,7 @@ interface BlockMatrixProps {
   selectedInode: InodeState | null;
   hoveredInode: InodeState | null;
   showAllPointers: boolean;
+  onSelectInodeById?: (inodeId: number) => void;
 }
 
 export const BlockMatrix: React.FC<BlockMatrixProps> = ({
@@ -20,6 +21,7 @@ export const BlockMatrix: React.FC<BlockMatrixProps> = ({
   selectedInode,
   hoveredInode,
   showAllPointers,
+  onSelectInodeById,
 }) => {
   const activeFocusInode = hoveredInode || selectedInode;
 
@@ -431,23 +433,43 @@ export const BlockMatrix: React.FC<BlockMatrixProps> = ({
                     {selectedBlock.status}
                   </span>
                 </div>
-                <p className="text-[11.5px] text-[#6E6E73] mt-0.5">
-                  Owner: <span className="text-[#1D1D1F] font-medium">{selectedBlock.owner_name}</span>
-                  {selectedBlock.owner_inode !== -1 && (
-                    <span className="font-mono text-[11px] ml-1">
-                      (Inode #{selectedBlock.owner_inode})
+                <p className="text-[11.5px] text-[#6E6E73] mt-0.5 flex items-center gap-1.5 flex-wrap">
+                  <span>Owner:</span>
+                  {selectedBlock.owner_inode > 0 && onSelectInodeById ? (
+                    <button
+                      type="button"
+                      onClick={() => onSelectInodeById(selectedBlock.owner_inode)}
+                      className="text-[#0071E3] hover:underline font-medium inline-flex items-center gap-1"
+                      title="Highlight owning file's sector chain"
+                    >
+                      <span>{selectedBlock.owner_name}</span>
+                      <span className="font-mono text-[11px]">(#{selectedBlock.owner_inode})</span>
+                    </button>
+                  ) : (
+                    <span className="text-[#1D1D1F] font-medium">
+                      {selectedBlock.owner_name}
+                      {selectedBlock.owner_inode !== -1 && (
+                        <span className="font-mono text-[11px] ml-1">
+                          (#{selectedBlock.owner_inode})
+                        </span>
+                      )}
                     </span>
                   )}
                 </p>
               </div>
             </div>
 
-            <div className="flex items-center gap-2.5 pr-8 text-[11.5px] font-mono tabular-nums">
+            <div className="flex items-center flex-wrap gap-2 pr-8 text-[11.5px] font-mono tabular-nums">
               <span className="px-2.5 py-1 rounded-lg bg-[#F7F7FA] border border-black/[0.06] text-[#1D1D1F]">
                 <span className="text-[#6E6E73] mr-1">Payload:</span>
                 <strong className="text-emerald-700">{selectedBlock.used_bytes}</strong>
                 <span className="text-[#6E6E73]"> / 512 B</span>
               </span>
+              {selectedBlock.waste_bytes > 0 && (
+                <span className="px-2.5 py-1 rounded-lg bg-amber-50/80 border border-amber-200/80 text-amber-800">
+                  Slack: <strong>{selectedBlock.waste_bytes} B</strong>
+                </span>
+              )}
               {selectedBlock.next_block !== -1 && (
                 <button
                   type="button"

@@ -293,3 +293,38 @@ def test_benchmark_runner(temp_engine):
     assert results["linked"]["random_access_complexity"] == "O(N)"
     assert results["indexed"]["random_access_complexity"] == "O(1)"
 
+
+def test_duplicate_write_does_not_leak_blocks(temp_engine):
+    """Creating a duplicate filename must fail before modifying bitmap or leaking blocks."""
+    engine = temp_engine
+    engine.create_and_write_file("dup.txt", 0, b"A" * 1024, ALLOC_CONTIGUOUS)
+    free_before = engine.read_superblock().free_blocks
+
+    with pytest.raises(VaultFSFileExistsError):
+        engine.create_and_write_file("dup.txt", 0, b"B" * 2048, ALLOC_CONTIGUOUS)
+
+    with pytest.raises(VaultFSFileExistsError):
+        engine.create_and_write_file("dup.txt", 0, b"C" * 1500, ALLOC_LINKED)
+
+    with pytest.raises(VaultFSFileExistsError):
+        engine.create_and_write_file("dup.txt", 0, b"D" * 1500, ALLOC_INDEXED)
+
+    assert engine.read_superblock().free_blocks == free_before
+    state = engine.get_state()
+    assert state["metrics"]["health_status"] == "HEALTHY"
+
+
+def test_per_block_used_and_waste_bytes(temp_engine):
+    """Per-block used_bytes and waste_bytes reflect actual payload occupancy."""
+    engine = temp_engine
+    inode = engine.create_and_write_file("partial.bin", 0, b"Z" * 700, ALLOC_CONTIGUOUS)
+    state = engine.get_state()
+
+    b0 = state["blocks"][inode.start_block]
+    b1 = state["blocks"][inode.start_block + 1]
+    assert b0["used_bytes"] == 512
+    assert b0["waste_bytes"] == 0
+    assert b1["used_bytes"] == 188
+    assert b1["waste_bytes"] == 324
+
+

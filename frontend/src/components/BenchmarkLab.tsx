@@ -13,8 +13,17 @@ import {
 import { BenchmarkResponse } from "../types/vfs";
 import { api } from "../api/client";
 
-export const BenchmarkLab: React.FC = () => {
-  const [data, setData] = useState<BenchmarkResponse | null>(null);
+interface BenchmarkLabProps {
+  data?: BenchmarkResponse | null;
+  onResult?: (res: BenchmarkResponse) => void;
+}
+
+export const BenchmarkLab: React.FC<BenchmarkLabProps> = ({
+  data: externalData,
+  onResult,
+}) => {
+  const [localData, setLocalData] = useState<BenchmarkResponse | null>(null);
+  const data = externalData !== undefined ? externalData : localData;
   const [isRunning, setIsRunning] = useState(false);
   const [error, setError] = useState("");
 
@@ -23,7 +32,8 @@ export const BenchmarkLab: React.FC = () => {
     setError("");
     try {
       const res = await api.runBenchmark();
-      setData(res);
+      setLocalData(res);
+      if (onResult) onResult(res);
     } catch (err: any) {
       setError(err.message || "Failed to execute benchmark.");
     } finally {
@@ -268,6 +278,11 @@ export const BenchmarkLab: React.FC = () => {
               </BarChart>
             </ResponsiveContainer>
           </div>
+          {data.verdict_text && (
+            <div className="mt-4 pt-4 border-t border-black/[0.06] text-[12px] text-[#515154] whitespace-pre-line leading-relaxed bg-[#F7F7FA] p-4 rounded-xl border">
+              {data.verdict_text}
+            </div>
+          )}
         </section>
       )}
 

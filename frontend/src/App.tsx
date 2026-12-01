@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect, useCallback, useRef } from "react";
 import { TopCommandBar } from "./components/TopCommandBar";
 import { BlockMatrix } from "./components/BlockMatrix";
 import { FileExplorer } from "./components/FileExplorer";
@@ -16,6 +16,7 @@ import {
   InodeState,
   DefragResponse,
   FsckResponse,
+  BenchmarkResponse,
 } from "./types/vfs";
 import {
   Sparkles,
@@ -44,6 +45,22 @@ export default function App() {
   const [isLoading, setIsLoading] = useState(false);
   const [actionStatus, setActionStatus] = useState("");
   const [errorBanner, setErrorBanner] = useState("");
+  const [benchmarkData, setBenchmarkData] = useState<BenchmarkResponse | null>(null);
+  const statusTimerRef = useRef<number | null>(null);
+
+  const setTransientStatus = useCallback((msg: string, durationMs = 3200) => {
+    if (statusTimerRef.current !== null) {
+      window.clearTimeout(statusTimerRef.current);
+      statusTimerRef.current = null;
+    }
+    setActionStatus(msg);
+    if (msg && durationMs > 0) {
+      statusTimerRef.current = window.setTimeout(() => {
+        setActionStatus("");
+        statusTimerRef.current = null;
+      }, durationMs);
+    }
+  }, []);
 
   const showError = useCallback((msg: string) => {
     setErrorBanner(msg);
@@ -66,15 +83,18 @@ export default function App() {
         setState(newState);
       },
       (event) => {
-        setActionStatus(`Sync: ${event.replace(/_/g, " ").toLowerCase()}`);
-        setTimeout(() => setActionStatus(""), 2800);
+        if (event === "INITIAL_STATE" || event === "STATE_UPDATE") return;
+        setTransientStatus(`Sync: ${event.replace(/_/g, " ").toLowerCase()}`, 2600);
       }
     );
 
     return () => {
+      if (statusTimerRef.current !== null) {
+        window.clearTimeout(statusTimerRef.current);
+      }
       wsClient.close();
     };
-  }, [refreshState]);
+  }, [refreshState, setTransientStatus]);
 
   useEffect(() => {
     if (selectedInode && state) {
@@ -86,70 +106,66 @@ export default function App() {
   const handleSimulateAging = async () => {
     setIsLoading(true);
     setErrorBanner("");
-    setActionStatus("Simulating aging & scattered fragmentation...");
+    setTransientStatus("Simulating aging & scattered fragmentation...", 0);
     try {
       const res = await api.simulateAging();
       setState(res.state);
-      setActionStatus("Aged volume: 14 files created, 5 deleted, 3 scattered.");
+      setTransientStatus("Aged volume: 14 files active, 5 deleted holes, 3 scattered.", 3500);
     } catch (err: any) {
       showError(`Simulation error: ${err.message}`);
-      setActionStatus("");
+      setTransientStatus("", 0);
     } finally {
       setIsLoading(false);
-      setTimeout(() => setActionStatus(""), 3500);
     }
   };
 
   const handleDefrag = async () => {
     setIsLoading(true);
     setErrorBanner("");
-    setActionStatus("Compacting allocated blocks sequentially...");
+    setTransientStatus("Compacting allocated blocks sequentially...", 0);
     try {
       const res = await api.defrag();
       setState(res.state);
       setDefragModalData(res);
-      setActionStatus("Defragmentation complete. Seek travel minimized.");
+      setTransientStatus("Defragmentation complete. Seek travel minimized.", 3500);
     } catch (err: any) {
       showError(`Defrag error: ${err.message}`);
-      setActionStatus("");
+      setTransientStatus("", 0);
     } finally {
       setIsLoading(false);
-      setTimeout(() => setActionStatus(""), 3500);
     }
   };
 
   const handleInjectCorruption = async () => {
     setIsLoading(true);
     setErrorBanner("");
-    setActionStatus("Injecting bitmap leaks & superblock drift...");
+    setTransientStatus("Injecting bitmap leaks & superblock drift...", 0);
     try {
       const res = await api.injectCorruption();
       setState(res.state);
-      setActionStatus("Faults injected. Health status is now Corrupted.");
+      setTransientStatus("Faults injected. Health status is now Corrupted.", 3500);
     } catch (err: any) {
       showError(`Fault injection error: ${err.message}`);
-      setActionStatus("");
+      setTransientStatus("", 0);
     } finally {
       setIsLoading(false);
-      setTimeout(() => setActionStatus(""), 3500);
     }
   };
 
   const handleRunFsck = async () => {
     setIsLoading(true);
     setErrorBanner("");
-    setActionStatus("Running fsck ground-truth audit...");
+    setTransientStatus("Running fsck ground-truth audit...", 0);
     try {
       const res = await api.runFsck(true);
       setState(res.state);
       setFsckModalData(res);
-      setActionStatus("fsck scan and repair complete.");
+      setTransientStatus("fsck scan and repair complete.", 3500);
     } catch (err: any) {
       showError(`fsck error: ${err.message}`);
-      setActionStatus("");
+      setTransientStatus("", 0);
     } finally {
       setIsLoading(false);
-      setTimeout(() => setActionStatus(""), 3500);
     }
   };
 
@@ -157,21 +173,28 @@ export default function App() {
     setIsFormatConfirmOpen(false);
     setIsLoading(true);
     setErrorBanner("");
-    setActionStatus("Zeroing sectors & formatting disk.img...");
+    setTransientStatus("Zeroing sectors & formatting disk.img...", 0);
     try {
       const res = await api.formatVolume(0);
       setState(res.state);
       setSelectedBlockId(null);
       setSelectedInode(null);
-      setActionStatus("Volume cleanly formatted. Root inode #0 initialized.");
+      setTransientStatus("Volume cleanly formatted. Root inode #0 initialized.", 3200);
     } catch (err: any) {
       showError(`Format error: ${err.message}`);
-      setActionStatus("");
+      setTransientStatus("", 0);
     } finally {
       setIsLoading(false);
-      setTimeout(() => setActionStatus(""), 3200);
     }
   };
+
+  const handleSelectInodeById = useCallback(
+    (inodeId: number) => {
+      const target = state?.inodes.find((i) => i.inode_id === inodeId) || null;
+      if (target) setSelectedInode(target);
+    },
+    [state]
+  );
 
   return (
     <div className="min-h-screen bg-[#F5F5F7] text-[#1D1D1F] flex flex-col font-sans pb-16">
@@ -246,6 +269,7 @@ export default function App() {
                 selectedInode={selectedInode}
                 hoveredInode={hoveredInode}
                 showAllPointers={showAllPointers}
+                onSelectInodeById={handleSelectInodeById}
               />
             </div>
 
@@ -261,7 +285,9 @@ export default function App() {
         )}
 
         {/* TAB 2: BENCHMARK LAB */}
-        {activeTab === "benchmark" && <BenchmarkLab />}
+        {activeTab === "benchmark" && (
+          <BenchmarkLab data={benchmarkData} onResult={setBenchmarkData} />
+        )}
 
         {/* TAB 3: KERNEL ARCHITECTURE */}
         {activeTab === "guide" && (

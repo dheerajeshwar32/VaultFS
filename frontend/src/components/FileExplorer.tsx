@@ -72,13 +72,52 @@ export const FileExplorer: React.FC<FileExplorerProps> = ({
 
   const filteredInodes = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    if (!q) return activeInodes;
-    return activeInodes.filter(
-      (i) =>
-        i.name.toLowerCase().includes(q) ||
-        i.alloc_label.toLowerCase().includes(q) ||
-        String(i.inode_id).includes(q)
-    );
+    if (q) {
+      return activeInodes
+        .filter(
+          (i) =>
+            i.name.toLowerCase().includes(q) ||
+            i.alloc_label.toLowerCase().includes(q) ||
+            String(i.inode_id).includes(q)
+        )
+        .map((inode) => ({ inode, depth: 0 }));
+    }
+
+    // Build clean hierarchical traversal (dirs before files at each depth)
+    const byParent = new Map<number, InodeState[]>();
+    for (const item of activeInodes) {
+      const p = item.parent_inode ?? 0;
+      const list = byParent.get(p) || [];
+      list.push(item);
+      byParent.set(p, list);
+    }
+
+    const ordered: { inode: InodeState; depth: number }[] = [];
+    const visited = new Set<number>();
+
+    const walk = (parentId: number, depth: number) => {
+      const children = (byParent.get(parentId) || []).slice().sort((a, b) => {
+        if (a.file_type !== b.file_type) return b.file_type - a.file_type;
+        return a.inode_id - b.inode_id;
+      });
+      for (const child of children) {
+        if (visited.has(child.inode_id)) continue;
+        visited.add(child.inode_id);
+        ordered.push({ inode: child, depth });
+        if (child.file_type === 1) {
+          walk(child.inode_id, Math.min(depth + 1, 3));
+        }
+      }
+    };
+
+    walk(0, 0);
+    // Append any orphans just in case
+    for (const item of activeInodes) {
+      if (!visited.has(item.inode_id)) {
+        ordered.push({ inode: item, depth: 0 });
+      }
+    }
+    return ordered;
   }, [activeInodes, searchQuery]);
 
   const handleCreateFile = async (e: React.FormEvent) => {
@@ -264,11 +303,12 @@ export const FileExplorer: React.FC<FileExplorerProps> = ({
             No matching inodes for "{searchQuery}".
           </div>
         ) : (
-          filteredInodes.map((inode) => {
+          filteredInodes.map(({ inode, depth }) => {
             const isSelected = selectedInode?.inode_id === inode.inode_id;
             return (
               <div
                 key={inode.inode_id}
+                style={depth > 0 ? { marginLeft: `${depth * 14}px` } : undefined}
                 onClick={() => onSelectInode(isSelected ? null : inode)}
                 onMouseEnter={() => onHoverInode(inode)}
                 onMouseLeave={() => onHoverInode(null)}
@@ -571,12 +611,14 @@ export const FileExplorer: React.FC<FileExplorerProps> = ({
 
           {/* Payload Textarea */}
           <div>
-            <label
-              htmlFor="vaultfs-file-payload"
-              className="block text-[12px] font-medium text-[#1D1D1F] mb-1.5"
-            >
-              Payload Content (Optional)
-            </label>
+            <div className="flex items-center justify-between text-[12px] font-medium text-[#1D1D1F] mb-1.5">
+              <label htmlFor="vaultfs-file-payload">Payload Content (Optional)</label>
+              {fileContent && (
+                <span className="text-[11px] font-mono text-[#6E6E73] tabular-nums">
+                  {new TextEncoder().encode(fileContent).length} B typed
+                </span>
+              )}
+            </div>
             <textarea
               id="vaultfs-file-payload"
               value={fileContent}
@@ -653,6 +695,27 @@ export const FileExplorer: React.FC<FileExplorerProps> = ({
               className="w-full bg-[#F7F7FA] focus:bg-white border border-black/[0.12] focus:border-[#0071E3] rounded-xl px-3.5 py-2 text-[13px] text-[#1D1D1F] placeholder-[#8E8E93] outline-none transition-all"
               required
             />
+          </div>
+
+          <div>
+            <label
+              htmlFor="vaultfs-mkdir-parent"
+              className="block text-[12px] font-medium text-[#1D1D1F] mb-1.5"
+            >
+              Parent Folder
+            </label>
+            <select
+              id="vaultfs-mkdir-parent"
+              value={parentInode}
+              onChange={(e) => setParentInode(Number(e.target.value))}
+              className="w-full bg-[#F7F7FA] focus:bg-white border border-black/[0.12] focus:border-[#0071E3] rounded-xl px-3 py-2 text-[13px] text-[#1D1D1F] outline-none"
+            >
+              {directories.map((dir) => (
+                <option key={dir.inode_id} value={dir.inode_id}>
+                  {dir.name} (#{dir.inode_id})
+                </option>
+              ))}
+            </select>
           </div>
 
           <div className="flex justify-end gap-2.5 pt-3 border-t border-black/[0.06]">

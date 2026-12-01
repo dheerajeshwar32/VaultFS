@@ -234,18 +234,41 @@ class VaultFSEngine:
                     return in_obj
         return None
 
-    def allocate_inode_slot(self, name: str, parent_inode: int, file_type: int, alloc_method: int) -> Inode:
-        """Allocate an unused inode entry from the inode table."""
+    def _validate_new_entry(self, name: str, parent_inode: int) -> str:
+        """
+        Validate entry creation invariants BEFORE allocating blocks or modifying bitmap:
+        - Non-empty name without slashes, <= 30 UTF-8 bytes
+        - parent_inode must reference an active directory
+        - Name must not already exist inside parent_inode
+        - At least one free inode slot (1..63) must exist
+        """
         clean_name = name.strip()
         if not clean_name:
             raise VaultFSError("Filename cannot be empty")
+        if "/" in clean_name:
+            raise VaultFSError("Filename cannot contain '/'")
         if len(clean_name.encode("utf-8")) > 30:
             raise VaultFSError("Filename exceeds 30-byte limit")
 
-        # Verify no file with identical name exists in parent directory
+        if not (0 <= parent_inode < MAX_INODES):
+            raise VaultFSError(f"Invalid parent inode {parent_inode}")
+        parent = self.read_inode(parent_inode)
+        if parent.in_use == 0 or parent.file_type != TYPE_DIR:
+            raise VaultFSError(f"Parent inode {parent_inode} is not an active directory")
+
         existing = self.find_inode_by_name(clean_name, parent_inode)
         if existing is not None:
             raise VaultFSFileExistsError(f"File or directory '{clean_name}' already exists in parent {parent_inode}")
+
+        has_free_inode = any(self.read_inode(i).in_use == 0 for i in range(1, MAX_INODES))
+        if not has_free_inode:
+            raise InodeTableFullError("Inode table full: all 64 inodes are in active use.")
+
+        return clean_name
+
+    def allocate_inode_slot(self, name: str, parent_inode: int, file_type: int, alloc_method: int) -> Inode:
+        """Allocate an unused inode entry from the inode table."""
+        clean_name = self._validate_new_entry(name, parent_inode)
 
         # Scan for first free inode (1..63)
         for i in range(1, MAX_INODES):
@@ -386,6 +409,9 @@ class VaultFSEngine:
         """
         if alloc_method not in (ALLOC_CONTIGUOUS, ALLOC_LINKED, ALLOC_INDEXED):
             raise InvalidAllocationError(f"Unknown allocation method: {alloc_method}")
+
+        # Validate filename, parent directory, uniqueness, and free inode slot BEFORE writing blocks/bitmap
+        name = self._validate_new_entry(name, parent_inode)
 
         size = len(data_bytes)
         bitmap = self.get_bitmap()
@@ -1037,6 +1063,7 @@ class VaultFSEngine:
         # Inodes collection and ownership mapping
         active_inodes: List[Dict[str, Any]] = []
         block_owner_map: Dict[int, Tuple[int, str, int]] = {}  # block_id -> (inode_id, name, alloc_method)
+        block_byte_stats: Dict[int, Tuple[int, int]] = {}  # block_id -> (used_bytes, waste_bytes)
         index_target_map: Dict[int, List[int]] = {}  # index_block_id -> [data_block_ids]
         linked_next_map: Dict[int, int] = {}  # block_id -> next_block_id
 
@@ -1062,18 +1089,44 @@ class VaultFSEngine:
                     seek_distance=seek,
                 ))
 
-                # Map blocks to owners
+                # Map blocks to owners and compute exact per-block utilization
                 if in_obj.file_type == TYPE_FILE:
                     for b in chain:
                         block_owner_map[b] = (in_obj.inode_id, in_obj.name, in_obj.alloc_method)
 
-                    if in_obj.alloc_method == ALLOC_INDEXED and in_obj.index_block != -1:
-                        index_target_map[in_obj.index_block] = [tb for tb in chain if tb != in_obj.index_block]
+                    if in_obj.alloc_method == ALLOC_CONTIGUOUS:
+                        for c_idx, b in enumerate(chain):
+                            if c_idx < len(chain) - 1:
+                                block_byte_stats[b] = (BLOCK_SIZE, 0)
+                            else:
+                                rem = in_obj.size_bytes - c_idx * BLOCK_SIZE
+                                used = max(0, min(BLOCK_SIZE, rem))
+                                block_byte_stats[b] = (used, BLOCK_SIZE - used)
 
-                    elif in_obj.alloc_method == ALLOC_LINKED and len(chain) > 1:
-                        for c_idx in range(len(chain) - 1):
-                            linked_next_map[chain[c_idx]] = chain[c_idx + 1]
-                        linked_next_map[chain[-1]] = EOF_POINTER
+                    elif in_obj.alloc_method == ALLOC_INDEXED and in_obj.index_block != -1:
+                        data_targets = [tb for tb in chain if tb != in_obj.index_block]
+                        index_target_map[in_obj.index_block] = data_targets
+                        idx_used = min(BLOCK_SIZE, len(data_targets) * 2)
+                        block_byte_stats[in_obj.index_block] = (idx_used, BLOCK_SIZE - idx_used)
+
+                        for c_idx, b in enumerate(data_targets):
+                            if c_idx < len(data_targets) - 1:
+                                block_byte_stats[b] = (BLOCK_SIZE, 0)
+                            else:
+                                rem = in_obj.size_bytes - c_idx * BLOCK_SIZE
+                                used = max(0, min(BLOCK_SIZE, rem))
+                                block_byte_stats[b] = (used, BLOCK_SIZE - used)
+
+                    elif in_obj.alloc_method == ALLOC_LINKED:
+                        for c_idx, b in enumerate(chain):
+                            if c_idx < len(chain) - 1:
+                                linked_next_map[b] = chain[c_idx + 1]
+                                block_byte_stats[b] = (BLOCK_SIZE, 0)
+                            else:
+                                linked_next_map[b] = EOF_POINTER
+                                rem_payload = max(0, in_obj.size_bytes - c_idx * LINKED_PAYLOAD_SIZE)
+                                used = min(BLOCK_SIZE, rem_payload + 4)
+                                block_byte_stats[b] = (used, BLOCK_SIZE - used)
 
         # Metrics computation
         used_blocks_count = sum(1 for b in range(TOTAL_BLOCKS) if bitmap[b] == 1)
@@ -1151,20 +1204,25 @@ class VaultFSEngine:
                 # Data block area
                 if b in block_owner_map:
                     owner_id, owner_name, alloc_method = block_owner_map[b]
-                    if b in index_target_map:
+                    used_bytes, waste_bytes = block_byte_stats.get(b, (BLOCK_SIZE, 0))
+                    if bitmap[b] == 0:
+                        # Unmarked allocated block fault (inode owns block, bitmap says FREE)
+                        status = "CORRUPTED"
+                        owner_name = f"Unmarked Fault ({owner_name})"
+                        if alloc_method == ALLOC_LINKED:
+                            next_b = linked_next_map.get(b, EOF_POINTER)
+                        elif b in index_target_map:
+                            indexed_targets = index_target_map[b]
+                    elif b in index_target_map:
                         status = "INDEX_BLOCK"
                         indexed_targets = index_target_map[b]
-                        used_bytes = 512
                     elif alloc_method == ALLOC_CONTIGUOUS:
                         status = "CONTIGUOUS"
-                        used_bytes = 512
                     elif alloc_method == ALLOC_LINKED:
                         status = "LINKED"
                         next_b = linked_next_map.get(b, EOF_POINTER)
-                        used_bytes = 512
                     elif alloc_method == ALLOC_INDEXED:
                         status = "INDEXED"
-                        used_bytes = 512
                 else:
                     if bitmap[b] == 1:
                         status = "CORRUPTED"

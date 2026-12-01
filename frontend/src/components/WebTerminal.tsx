@@ -92,12 +92,14 @@ export const WebTerminal: React.FC<WebTerminalProps> = ({
           if (inodes.length <= 1) {
             addLog("output", "Volume contains only root directory '/'.");
           } else {
+            const byId = new Map(inodes.map((n) => [n.inode_id, n]));
             const lines = inodes
               .filter((i) => i.in_use === 1)
-              .map(
-                (i) =>
-                  `#${String(i.inode_id).padStart(2, "0")}  ${i.file_type === 1 ? "[DIR] " : "      "}${i.name.padEnd(20)}  ${String(i.size_bytes).padStart(6)} B  [${i.alloc_label}]  blocks: ${i.blocks_chain.join(",")}`
-              );
+              .map((i) => {
+                const parent = i.inode_id === 0 || i.parent_inode === 0 ? "" : `${byId.get(i.parent_inode)?.name || `#${i.parent_inode}`}/`;
+                const displayName = `${parent}${i.name}`;
+                return `#${String(i.inode_id).padStart(2, "0")}  ${i.file_type === 1 ? "[DIR] " : "      "}${displayName.padEnd(22)}  ${String(i.size_bytes).padStart(6)} B  [${i.alloc_label}]  blocks: ${i.blocks_chain.join(",")}`;
+              });
             addLog("output", lines.join("\n"));
           }
           break;
@@ -149,7 +151,11 @@ export const WebTerminal: React.FC<WebTerminalProps> = ({
             break;
           }
           const fname = args[0];
-          const bytes = parseInt(args[1] || "512", 10);
+          const bytes = args[1] !== undefined ? Number(args[1]) : 512;
+          if (!Number.isInteger(bytes) || bytes < 0 || bytes > 125952) {
+            addLog("error", "Invalid byte size. Provide an integer between 0 and 125952.");
+            break;
+          }
           let method = 0;
           if (args[2]?.toLowerCase() === "linked") method = 1;
           if (args[2]?.toLowerCase() === "indexed") method = 2;
